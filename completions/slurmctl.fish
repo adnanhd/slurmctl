@@ -22,6 +22,8 @@ complete -c slurmctl -n __fish_use_subcommand -a less         -d 'View job outpu
 complete -c slurmctl -n __fish_use_subcommand -a watch        -d 'Live tail of job output'
 complete -c slurmctl -n __fish_use_subcommand -a errors       -d 'Recent errors'
 complete -c slurmctl -n __fish_use_subcommand -a nodes        -d 'Cluster node status'
+complete -c slurmctl -n __fish_use_subcommand -a info         -d 'Cluster node status (same as nodes)'
+complete -c slurmctl -n __fish_use_subcommand -a jobs         -d 'Your jobs grouped by node (nodes --jobs)'
 complete -c slurmctl -n __fish_use_subcommand -a health       -d 'Version and cluster connectivity'
 complete -c slurmctl -n __fish_use_subcommand -a usage        -d 'Account/user CPU/GPU-hour usage (sreport)'
 complete -c slurmctl -n __fish_use_subcommand -a history      -d 'Show submission history'
@@ -38,7 +40,6 @@ complete -c slurmctl -l job -s j -d 'Override auto-detected job ID' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from submit' -xa '(find . -type f -name "*.slurm" -not -path "*/.*" 2>/dev/null | sed "s|^\./||")'
 complete -c slurmctl -n '__fish_seen_subcommand_from submit' -l after -d 'Run after job completes (afterok)' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from submit' -l wrap -d 'Submit inline command' -x
-complete -c slurmctl -n '__fish_seen_subcommand_from submit' -l array -d 'Array task range' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from submit' -l output -d 'Override stdout path' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from submit' -l error -d 'Override stderr path' -x
 
@@ -52,7 +53,10 @@ complete -c slurmctl -n '__fish_seen_subcommand_from list' -l cancelled -d 'Canc
 complete -c slurmctl -n '__fish_seen_subcommand_from list' -l timeout -d 'Timed-out tasks'
 complete -c slurmctl -n '__fish_seen_subcommand_from list' -l since -d 'Only jobs on/after DATETIME' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from list' -l until -d 'Only jobs before DATETIME' -x
+complete -c slurmctl -n '__fish_seen_subcommand_from list' -l node-fail -d 'Node-failed tasks'
+complete -c slurmctl -n '__fish_seen_subcommand_from list' -l retryable -d 'Tasks in a retryable failure state'
 complete -c slurmctl -n '__fish_seen_subcommand_from list' -l verbose -s v -d 'Detailed view'
+complete -c slurmctl -n '__fish_seen_subcommand_from list' -l list -d 'Detailed view (same as --verbose)'
 complete -c slurmctl -n '__fish_seen_subcommand_from list' -l sort -d 'Sort by time|node' -xa 'time node'
 complete -c slurmctl -n '__fish_seen_subcommand_from list' -l visual -d 'TUI bar chart of states'
 complete -c slurmctl -n '__fish_seen_subcommand_from list' -l graphical -d 'TUI bar chart of states'
@@ -68,6 +72,9 @@ complete -c slurmctl -n '__fish_seen_subcommand_from status' -l pending -d 'Pend
 complete -c slurmctl -n '__fish_seen_subcommand_from status' -l cancelled -d 'Cancelled tasks table'
 complete -c slurmctl -n '__fish_seen_subcommand_from status' -l timeout -d 'Timed-out tasks table'
 complete -c slurmctl -n '__fish_seen_subcommand_from status' -l node-fail -d 'Node-failed tasks table'
+complete -c slurmctl -n '__fish_seen_subcommand_from status' -l retryable -d 'Retryable-failure tasks table'
+complete -c slurmctl -n '__fish_seen_subcommand_from status' -l since -d 'Only jobs on/after DATETIME' -x
+complete -c slurmctl -n '__fish_seen_subcommand_from status' -l until -d 'Only jobs before DATETIME' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from status' -l sort -d 'Sort by time|node' -xa 'time node'
 complete -c slurmctl -n '__fish_seen_subcommand_from status' -l visual -d 'TUI GPU util line graph (with --eff)'
 complete -c slurmctl -n '__fish_seen_subcommand_from status' -l graphical -d 'TUI GPU util line graph (with --eff)'
@@ -77,6 +84,12 @@ complete -c slurmctl -n '__fish_seen_subcommand_from status' -l task -d 'GPU-csv
 complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l all -d 'Cancel all project jobs'
 complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l pending -d 'Only pending jobs'
 complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l running -d 'Only running jobs'
+complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l failed -d 'Only jobs in a failure state'
+complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l completed -d 'Only COMPLETED jobs'
+complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l cancelled -d 'Only CANCELLED jobs'
+complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l timeout -d 'Only TIMEOUT jobs'
+complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l node-fail -d 'Only NODE_FAIL jobs'
+complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l retryable -d 'Only jobs in a retryable failure state'
 complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l since -d 'Only jobs on/after DATETIME' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l until -d 'Only jobs before DATETIME' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from cancel' -l node -s n -d 'Cancel jobs on node' -x
@@ -93,14 +106,17 @@ complete -c slurmctl -n '__fish_seen_subcommand_from resubmit' -l until -d 'Only
 complete -c slurmctl -n '__fish_seen_subcommand_from resubmit' -l node -s n -d 'Filter by node' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from resubmit' -l partition -s p -d 'Filter by partition' -xa '(__slurmctl_partitions)'
 
-# tail/cat/head/less/watch
-complete -c slurmctl -n '__fish_seen_subcommand_from tail cat head less watch' -l no-out -d 'Show only stderr'
-complete -c slurmctl -n '__fish_seen_subcommand_from tail cat head less watch' -l no-err -d 'Show only stdout'
+# tail/cat/head/less (watch takes no options)
+complete -c slurmctl -n '__fish_seen_subcommand_from tail cat head less' -l no-out -d 'Show only stderr'
+complete -c slurmctl -n '__fish_seen_subcommand_from tail cat head less' -l no-err -d 'Show only stdout'
 
-# nodes
-complete -c slurmctl -n '__fish_seen_subcommand_from nodes' -l partition -s p -d 'Filter by partition' -xa '(__slurmctl_partitions)'
-complete -c slurmctl -n '__fish_seen_subcommand_from nodes' -l verbose -s v -d 'Detailed view'
-complete -c slurmctl -n '__fish_seen_subcommand_from nodes' -l group-by -d 'Group mode' -xa 'gpu cpu mem job'
+# nodes, info (the same module) and jobs (nodes --jobs)
+complete -c slurmctl -n '__fish_seen_subcommand_from nodes info jobs' -l partition -s p -d 'Filter by partition' -xa '(__slurmctl_partitions)'
+complete -c slurmctl -n '__fish_seen_subcommand_from nodes info jobs' -l verbose -s v -d 'Detailed view'
+complete -c slurmctl -n '__fish_seen_subcommand_from nodes info jobs' -l list -s l -d 'Detailed view (same as --verbose)'
+complete -c slurmctl -n '__fish_seen_subcommand_from nodes info jobs' -l group-by -d 'Group mode' -xa 'gpu cpu mem job'
+complete -c slurmctl -n '__fish_seen_subcommand_from nodes info jobs' -l raw -d 'Same as --group-by=gpu'
+complete -c slurmctl -n '__fish_seen_subcommand_from nodes info' -l jobs -d 'Same as --group-by=job'
 
 # usage
 complete -c slurmctl -n '__fish_seen_subcommand_from usage' -l account -s a -d 'Report a specific account' -x
@@ -108,14 +124,14 @@ complete -c slurmctl -n '__fish_seen_subcommand_from usage' -l all -d 'All accou
 complete -c slurmctl -n '__fish_seen_subcommand_from usage' -l cluster -d 'All accounts on the cluster'
 complete -c slurmctl -n '__fish_seen_subcommand_from usage' -l gpu -d 'GPU hours (--tres=gres/gpu)'
 complete -c slurmctl -n '__fish_seen_subcommand_from usage' -l tres -d 'Report an arbitrary TRES' -x
-complete -c slurmctl -n '__fish_seen_subcommand_from usage' -s t -d 'Time unit' -xa 'hours minutes seconds percent'
+complete -c slurmctl -n '__fish_seen_subcommand_from usage' -s t -l unit -d 'Time unit' -xa 'hours minutes seconds percent'
 complete -c slurmctl -n '__fish_seen_subcommand_from usage' -l start -d 'Window start (sreport syntax)' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from usage' -l end -d 'Window end (sreport syntax)' -x
 
 # history
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l all -d 'Include archived'
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l oneline -d 'Compact format'
-complete -c slurmctl -n '__fish_seen_subcommand_from history' -l script -d 'Show script paths'
+complete -c slurmctl -n '__fish_seen_subcommand_from history' -l script -d 'Filter by script name (substring)' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l failed -d 'Only FAILED jobs'
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l completed -d 'Only COMPLETED jobs'
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l running -d 'Only RUNNING jobs'
@@ -123,6 +139,7 @@ complete -c slurmctl -n '__fish_seen_subcommand_from history' -l pending -d 'Onl
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l cancelled -d 'Only CANCELLED jobs'
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l timeout -d 'Only TIMEOUT jobs'
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l node-fail -d 'Only NODE_FAIL jobs'
+complete -c slurmctl -n '__fish_seen_subcommand_from history' -l retryable -d 'Only jobs in a retryable failure state'
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l since -d 'Only jobs on/after DATETIME' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -l until -d 'Only jobs before DATETIME' -x
 complete -c slurmctl -n '__fish_seen_subcommand_from history' -s n -d 'Show last N entries' -x

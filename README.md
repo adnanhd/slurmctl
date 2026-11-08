@@ -9,7 +9,13 @@ make install                # installs to ~/.local
 make install PREFIX=/opt    # custom prefix
 ```
 
-This symlinks `slurmctl` into `PREFIX/bin/` and installs bash/fish completions.
+This symlinks `slurmctl` into `PREFIX/bin/` and installs bash/fish/zsh completions and the manual page (`PREFIX/share/man/man1/slurmctl.1`, read with `man slurmctl`; man-db finds `~/.local/share/man` from `~/.local/bin` on `PATH`). Zsh has `/usr/local/share/zsh/site-functions` on its default `fpath`; for `~/.local`, add `fpath=(~/.local/share/zsh/site-functions $fpath)` before `compinit`.
+
+The manual page and the zsh completion are generated from the source by `scripts/gen-docs.py`, which reads `slurmctl`, `libexec/slurmctl/` and `lib/` and never runs them; it also prints where the hand-written bash and fish completions disagree with the code. Rerun it after changing a command or an option; the page's prose is in `man/slurmctl.1.in`:
+
+```sh
+python3 scripts/gen-docs.py
+```
 
 ```sh
 make uninstall              # remove everything

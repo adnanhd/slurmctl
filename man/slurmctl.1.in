@@ -1,0 +1,122 @@
+.\" Template for slurmctl.1: scripts/gen-docs.py fills in the marked parts
+.\" from the dispatcher, libexec/slurmctl/*.sh and lib/*.sh, reading them only.
+.TH SLURMCTL 1 2026-11-08 "slurmctl" "User Commands"
+.SH NAME
+slurmctl \- submit, follow and inspect SLURM jobs, with a history per project
+.SH SYNOPSIS
+.\" @generated synopsis
+.SH DESCRIPTION
+.B slurmctl
+wraps
+.BR sbatch ,
+.BR squeue ,
+.BR sacct ,
+.BR scontrol ,
+.B sreport
+and
+.B scancel
+for the jobs of one project.
+The project is the git repository the current directory is in, or the
+current directory outside one.
+Every job
+.B submit
+starts is appended to the project's history file, with the script, the
+git commit, branch and remote, and its output paths; the other commands
+read it.
+.PP
+A command that acts on one job takes the most recent job in the history
+that is not cancelled, resubmitted or archived, unless
+.B \-j
+names one.
+.B \-j
+and
+.B \-\-job
+are taken from anywhere on the command line, before or after the
+command.
+With no command, or with
+.B \-\-help
+alone,
+.B slurmctl
+prints the overview of every command;
+.B \-\-help
+after a command prints that command's help.
+.PP
+When a job asks for a GPU, by a
+.B \-\-gres
+value that mentions
+.B gpu
+on the command line or in an
+.B #SBATCH \-\-gres=
+line of the script,
+.B submit
+wraps the script so that
+.B nvidia\-smi
+samples the GPUs every
+.B SLURMCTL_GPU_INTERVAL
+seconds into a CSV file in
+.BR SLURMCTL_LOG_DIR ,
+which
+.B util
+and
+.B status \-\-eff
+read.
+.SH OPTIONS
+.\" @generated options
+.SH COMMANDS
+.\" @generated commands
+.\" @prose help
+.PP
+Prints the overview of every command, as
+.B slurmctl
+with no command does.
+.\" @end
+.SH EXIT STATUS
+.TP
+.B 0
+Success, and every help text.
+.TP
+.B 1
+An unknown command, no job to act on, a script that does not exist, an
+option missing its argument, or another error.
+A failing SLURM command ends the run with its own status.
+.SH ENVIRONMENT
+.TP
+.B SLURMCTL_LOG_DIR
+Where job output, history and GPU samples are kept; default
+.IR ~/.slurm/log .
+.TP
+.B SLURMCTL_NO_GPU_MONITOR
+When set,
+.B submit
+does not wrap GPU jobs with the GPU monitor.
+.TP
+.B SLURMCTL_GPU_INTERVAL
+Seconds between GPU samples; default 30.
+.SH FILES
+.TP
+.I $SLURMCTL_LOG_DIR/<project>.slurm.log
+The project's history, one JSON object per job;
+.I <project>
+is the project's path with every
+.B /
+turned into
+.BR \- .
+.TP
+.I $SLURMCTL_LOG_DIR/*.out
+.TQ
+.I $SLURMCTL_LOG_DIR/*.err
+Job output, unless the script or
+.B submit
+names other paths;
+.B clean
+removes these.
+.TP
+.I $SLURMCTL_LOG_DIR/<job>_<task>_gpu.csv
+GPU samples of a monitored job.
+.SH SEE ALSO
+.BR sbatch (1),
+.BR squeue (1),
+.BR sacct (1),
+.BR scontrol (1),
+.BR sreport (1),
+.BR scancel (1)

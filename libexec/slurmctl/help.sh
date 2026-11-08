@@ -18,7 +18,7 @@ ${YELLOW}Job Submitting:${RESET}
     Submit a job and track in history. Git metadata captured automatically.
     ${B}--after${R} JOBID           Run after JOBID completes (afterok dependency)
     ${B}--wrap${R}="<cmd>"          Submit an inline command (no script file needed)
-    ${B}--array${R}=RANGE           Submit as array job (e.g. 0-99%8)
+    ${B}--array${R}=RANGE           sbatch's own option, passed through (e.g. 0-99%8)
     Any extra flags are passed directly to sbatch.
 
 ${YELLOW}Job Listing:${RESET}
@@ -98,13 +98,14 @@ ${YELLOW}Cluster Info:${RESET}
     ${B}--start${R}/${B}--end${R} DT         Window (sreport syntax; default: today..now)
 
 ${YELLOW}History:${RESET}
-  ${GREEN}history${RESET} [${B}-n${R} N] [${B}--all${R}] [${B}--oneline${R}] [${B}--script${R}] [${B}--state${R} STATE]
+  ${GREEN}history${RESET} [${B}-n${R} N] [${B}--all${R}] [${B}--oneline${R}] [${B}--script${R} NAME] [${B}--failed${R}|${B}--completed${R}|...] [${B}--since${R} DT] [${B}--until${R} DT]
     Show submission history (newest first).
     ${B}-n${R} N                    Show last N entries
     ${B}--all${R}                   Include archived entries
     ${B}--oneline${R}               Compact one-line format
-    ${B}--script${R}                Show script paths
-    ${B}--state${R} STATE           Filter by state
+    ${B}--script${R} NAME           Filter by script name (substring)
+    ${B}--failed${R}, ${B}--completed${R}, ...  Filter by state (as list)
+    ${B}--since${R}/${B}--until${R} DT      Submission window
 
   ${GREEN}update${RESET}                  Refresh job states from sacct
   ${GREEN}pop${RESET}                     Archive current job from active history

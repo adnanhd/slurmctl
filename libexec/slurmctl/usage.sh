@@ -15,7 +15,7 @@ ${YELLOW}Options:${RESET}
   --all, --cluster     All accounts on the cluster (no account filter)
   --gpu                Report GPU hours (--tres=gres/gpu) instead of CPU
   --tres TRES          Report an arbitrary TRES (e.g. gres/gpu, mem, cpu)
-  -t UNIT              Time unit: hours (default), minutes, seconds, percent
+  -t, --unit UNIT      Time unit: hours (default), minutes, seconds, percent
   --start DATETIME     Window start (default: today)
   --end DATETIME       Window end (default: now)
 
@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
     --gpu)          TRES="gres/gpu"; TRES_LABEL="GPU"; shift ;;
     --tres)         [ $# -lt 2 ] && { echo "error: --tres requires an argument" >&2; exit 1; }; TRES="$2"; TRES_LABEL="$2"; shift 2 ;;
     --tres=*)       TRES="${1#*=}"; TRES_LABEL="$TRES"; shift ;;
-    -t)             [ $# -lt 2 ] && { echo "error: -t requires an argument" >&2; exit 1; }; UNIT="$2"; shift 2 ;;
+    -t|--unit)      [ $# -lt 2 ] && { echo "error: $1 requires an argument" >&2; exit 1; }; UNIT="$2"; shift 2 ;;
     -t=*|--unit=*)  UNIT="${1#*=}"; shift ;;
     --start)        [ $# -lt 2 ] && { echo "error: --start requires an argument" >&2; exit 1; }; START="$2"; shift 2 ;;
     --start=*)      START="${1#*=}"; shift ;;
