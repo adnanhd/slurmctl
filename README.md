@@ -183,4 +183,4 @@ tests/                     # sandboxed tests
 
 ## On this machine
 
-The checkout is `~/src/personal/slurmctl`. It is not installed here: this machine has no Slurm.
+The checkout is `~/src/misc/hpc/slurmctl`. It is not installed here: this machine has no Slurm.
