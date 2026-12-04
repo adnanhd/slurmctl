@@ -25,7 +25,16 @@ Messages go to standard error.
 A write command (\fBcancel\fR, \fBresubmit\fR, \fBupdate job\fR, \fBadd jobs\fR, \fBpack logs\fR,
 \fBremove leftovers\fR) acts on the ids given as arguments, or, given none, on the first field of each record
 on standard input; with neither it does nothing.
+It prints the records it acted on: \fBcancel\fR the ids it passed to \fBscancel\fR, \fBresubmit\fR the new job
+ids, \fBupdate job\fR the settings it changed, \fBadd jobs\fR the records it added, \fBpack logs\fR each log and
+its image, \fBremove leftovers\fR each path and its kind.
 With \fB\-n\fR it prints what it would do and changes nothing.
+.PP
+.B resubmit
+\fIID\fR submits the recorded words of a job again from its working folder; for an array job it sets
+\fB\-\-array\fR to the tasks in the states of \fBjobs.resubmit\fR, and \fIID\fR_\fITASK\fR submits that task.
+A job the record file lacks cannot be resubmitted.
+Times in records are \fIYYYY\-MM\-DD HH:MM\fR in local time.
 .PP
 The project of a command is the git top level of the current folder, or the current folder outside a
 repository; \fB\-C\fR \fIDIR\fR runs the command in \fIDIR\fR.
@@ -54,10 +63,11 @@ Plain logs stay in their day folder until
 .B pack logs
 folds the logs of ended jobs into one squashfs image per month, \fI<YYYY\-MM>.sqfs\fR in \fBlogs.dir\fR, and
 removes the plain files it packed.
-Outside a Slurm job it submits itself as a job, its input given with sbatch \fB\-\-input\fR and named
-\fBpack.name\fR with \fB\-\-dependency=singleton\fR, so that one packer at a time writes the images; inside
-the job it holds a lock in \fBlogs.dir\fR while it appends to the images, and then deletes the oldest whole
-images beyond \fBlogs.keep_months\fR months or \fBlogs.keep_logs\fR logs.
+Outside a Slurm job it submits a job named \fBpack.name\fR with \fB\-\-dependency=singleton\fR that runs
+\fBpack logs\fR with the job ids of its input, so that one packer at a time writes the images and none runs on
+a login node; inside the job it holds a lock in \fBlogs.dir\fR while it appends to the images, and then deletes
+the oldest whole images beyond \fBlogs.keep_months\fR months or \fBlogs.keep_logs\fR logs.
+A log goes into the image of the month its job was submitted in, once the job has left the queue.
 .B cat
 prints plain logs and extracts packed ones with
 .BR unsquashfs .
@@ -173,13 +183,18 @@ Follow the log of a running job
 .SH RECORDS
 .TP
 .B list jobs
-id, state, tasks (completed/running/pending/failed/total of an array), partition, name, elapsed time, nodes,
-pending reason, submitted, commit, command.
-Without ids, the recorded jobs of the project submitted since \fB\-\-since\fR or \fBjobs.since\fR, and the
-user's queued jobs whose working folder is in the project; with \fB\-\-all\fR, those of every project.
+id, state, tasks (completed/running/pending/failed/total of an array, \fB\-\fR for a single job), name,
+partition, submitted, start, elapsed time, nodes, pending reason, commit, command.
+The start is the time a job started, or for a pending job the time \fBsqueue\fR expects it to start, the
+earliest of its tasks; \fB\-\fR when unknown.
+An array job is running while a task runs, pending while one waits, and else failed when one failed.
+Without ids, the jobs of the project, recorded from it or with their working folder in it, that the queue
+holds or that accounting holds since \fB\-\-since\fR or \fBjobs.since\fR, and the jobs recorded since then that
+neither holds, with state \fB\-\fR; with \fB\-\-all\fR, those of every project.
 .TP
 .B list tasks
-id, state, elapsed time, nodes, pending reason, exit code, start.
+id (\fIJOB\fR_\fITASK\fR, or \fIJOB\fR for a single job), state, start, elapsed time, nodes, pending reason, exit
+code.
 .TP
 .B list settings
 id, key, value: every \fIKEY\fR=\fIVALUE\fR of \fBscontrol show job\fR.

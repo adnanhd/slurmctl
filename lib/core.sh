@@ -7,6 +7,7 @@ DATA_DIR=${SLURMCTL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/slurmctl}
 STATE_DIR=${SLURMCTL_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/slurmctl}
 JOBS=$STATE_DIR/.jobs.tsv
 JOBS_HEADER=$'id\tcluster\tsubmitted\tproject\tworkdir\tcommit\tbranch\tremote\tout\terr\targv'
+TAB=$'\t'
 DRY=0
 declare -A CONF=() ORIGIN=() OPT=()
 ARGS=()
@@ -96,6 +97,9 @@ record() {
   done
   printf '%s\n' "$out"
 }
+
+# split_record RECORD: FIELDS, the fields of a record, empty ones kept and still escaped
+split_record() { IFS=$'\x1f' read -r -a FIELDS <<<"${1//$TAB/$'\x1f'}"; }
 
 # shq WORD...: the words quoted for sh and joined by spaces; eval "words=($line)" reads them back
 shq() {

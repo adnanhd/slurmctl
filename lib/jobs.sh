@@ -67,3 +67,327 @@ cmd_add_jobs() {
   printf '%s\n' "$new"
   return $rc
 }
+
+
+# batch_options: BATCH_TAKES and BATCH_LONG for each option `sbatch --help` lists, read once per run; TAKES is 1 for
+# a required value, o for an optional one given only with =, 0 for none; LONG is the long spelling of a short one
+batch_options() {
+  [ ${#BATCH_TAKES[@]} -eq 0 ] || return 0
+  local sp t l
+  while IFS=$'\t' read -r sp t l; do BATCH_TAKES[$sp]=$t BATCH_LONG[$sp]=$l; done < <(sbatch --help 2>/dev/null | awk '
+    { s = $0; if (s !~ /^ +-/ || index(s, "-") > 9) next; sub(/^ +/, "", s); short = ""
+      if (s ~ /^-[A-Za-z0-9],? +--/) { short = substr(s, 1, 2); s = substr(s, 3); sub(/^,? +/, "", s) }
+      if (s !~ /^--[A-Za-z0-9]/) next
+      long = s; sub(/[^-A-Za-z0-9].*/, "", long); rest = substr(s, length(long) + 1)
+      takes = (rest ~ /^=/ ? 1 : rest ~ /^\[=/ ? "o" : 0)
+      if (!seen[long]++) print long "\t" takes "\t" long
+      if (short != "" && !seen[short]++) print short "\t" (takes == 1 ? 1 : 0) "\t" long }')
+  [ ${#BATCH_TAKES[@]} -gt 0 ] || die "submit: the batch command's --help lists no options"
+}
+declare -A BATCH_TAKES=() BATCH_LONG=()
+SB_EXTRA=()
+
+# submit_parse WORD...: the words of submit as SB_OPTS (each option of the batch command as --long or --long=VALUE),
+# SB_FORM (script, cmd or wrap), SB_SCRIPT, SB_ARGS, SB_CMD, SB_DRY and SB_WORDS (the words but --dry-run); the
+# --wrap CMD and --after ID of older callers become --wrap=CMD and --dependency=afterok:ID
+submit_parse() {
+  local a name val i c k
+  local -a m
+  batch_options
+  SB_OPTS=() SB_FORM= SB_SCRIPT= SB_ARGS=() SB_CMD=() SB_DRY=0 SB_WORDS=()
+  while [ $# -gt 0 ]; do
+    a=$1
+    [ "$a" = --dry-run ] || SB_WORDS+=("$a")
+    case $a in
+      --)
+        shift
+        SB_WORDS+=("$@")
+        if [ -z "$SB_FORM" ]; then SB_CMD=("$@") SB_FORM=cmd; else SB_ARGS+=("$@"); fi
+        break ;;
+      --dry-run) SB_DRY=1 ;;
+      --after | --wrap)
+        [ $# -ge 2 ] || usage_error "submit: $a needs a value"
+        SB_WORDS+=("$2")
+        if [ "$a" = --after ]; then SB_OPTS+=("--dependency=afterok:$2"); else SB_OPTS+=("--wrap=$2") SB_FORM=wrap; fi
+        shift ;;
+      --after=*) SB_OPTS+=("--dependency=afterok:${a#*=}") ;;
+      --wrap=*) SB_OPTS+=("$a") SB_FORM=wrap ;;
+      --?*)
+        name=${a%%=*}
+        if [ -z "${BATCH_TAKES[$name]+set}" ]; then
+          m=()
+          for k in "${!BATCH_TAKES[@]}"; do [[ $k != --* || $k != "$name"* ]] || m+=("$k"); done
+          [ ${#m[@]} -ne 1 ] || name=${m[0]}
+        fi
+        if [[ $a == *=* ]]; then SB_OPTS+=("$name=${a#*=}")
+        elif [ "${BATCH_TAKES[$name]-0}" = 1 ]; then
+          [ $# -ge 2 ] || usage_error "submit: $a needs a value"
+          SB_OPTS+=("$name=$2") SB_WORDS+=("$2")
+          shift
+        else SB_OPTS+=("$name"); fi ;;
+      -?*)
+        for ((i = 1; i < ${#a}; i++)); do
+          c=-${a:i:1}
+          if [ "${BATCH_TAKES[$c]-0}" = 1 ]; then
+            if [ $((i + 1)) -lt ${#a} ]; then val=${a:i+1}
+            else [ $# -ge 2 ] || usage_error "submit: $c needs a value"; val=$2 SB_WORDS+=("$2"); shift; fi
+            SB_OPTS+=("${BATCH_LONG[$c]}=$val")
+            break
+          fi
+          SB_OPTS+=("${BATCH_LONG[$c]:-$c}")
+        done ;;
+      *)
+        case $SB_FORM in
+          "") SB_SCRIPT=$a SB_FORM=script ;;
+          wrap) usage_error "submit: --wrap takes no script" ;;
+          *) SB_ARGS+=("$a") ;;
+        esac ;;
+    esac
+    shift
+  done
+}
+
+# opt_value NAME OPTION...: VALUE of the last NAME or NAME=VALUE among the options; status 1 when none names it
+opt_value() {
+  local name=$1 o found=1
+  shift
+  for o; do
+    case $o in "$name") VALUE= found=0 ;; "$name"=*) VALUE=${o#*=} found=0 ;; esac
+  done
+  return $found
+}
+
+# script_directives SCRIPT: the words of the #SBATCH lines of a batch script, which end at its first command
+script_directives() {
+  awk 'NR == 1 && /^#!/ { next }
+       /^#SBATCH[ \t]/ { s = $0; sub(/^#SBATCH[ \t]+/, "", s); sub(/[ \t]+#.*/, "", s); print s; next }
+       /^[ \t]*(#|$)/ { next }
+       { exit }' "$1"
+}
+
+# gpu_wrap DIR SECONDS CMD...: the job text that runs CMD and appends a GPU sample to DIR/<job>.gpu.tsv every SECONDS
+gpu_wrap() {
+  local dir=$1 s=$2 q
+  shift 2
+  q=$(shq "$@")
+  printf '%s' '( while :; do nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits | sed "s/, /\t/g; s/^/$(date +%s)\t${SLURM_ARRAY_TASK_ID:--}\t$(hostname -s)\t/" >>"'"$dir"'/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}.gpu.tsv"; sleep '"$s"'; done ) & '"$q"'; r=$?; kill $! 2>/dev/null; exit $r'
+}
+
+cmd_submit() {
+  local -a all=() logs=() canon=() cmd=() dirs=()
+  local day out err wd root id line rc=0 gpu
+  case ${1-} in -h | --help) help; return 0 ;; esac
+  root=$(project_root)
+  submit_parse "$@"
+  [ "$SB_DRY" = 0 ] || DRY=1
+  [ -n "$SB_FORM" ] || usage_error "submit: give a SCRIPT or -- CMD"
+  SB_OPTS+=(${SB_EXTRA[@]+"${SB_EXTRA[@]}"})
+  canon=(${SB_OPTS[@]+"${SB_OPTS[@]}"})
+  case $SB_FORM in
+    script)
+      [ -f "$SB_SCRIPT" ] || [ ! -f "$root/$SB_SCRIPT" ] || SB_SCRIPT=$root/$SB_SCRIPT
+      [ -f "$SB_SCRIPT" ] || die "submit: no such script: $SB_SCRIPT"
+      canon+=("$SB_SCRIPT")
+      [ ${#SB_ARGS[@]} -eq 0 ] || canon+=(-- "${SB_ARGS[@]}")
+      # the script's own options, which those of the command line override
+      local -a opts=("${SB_OPTS[@]}") args=(${SB_ARGS[@]+"${SB_ARGS[@]}"}) words=("${SB_WORDS[@]}")
+      local script=$SB_SCRIPT
+      read -ra dirs <<<"$(script_directives "$SB_SCRIPT" | tr '\n' ' ')"
+      submit_parse ${dirs[@]+"${dirs[@]}"}
+      dirs=(${SB_OPTS[@]+"${SB_OPTS[@]}"})
+      SB_OPTS=("${opts[@]}") SB_ARGS=(${args[@]+"${args[@]}"}) SB_WORDS=("${words[@]}") SB_SCRIPT=$script SB_FORM=script ;;
+    cmd)
+      [ ${#SB_CMD[@]} -gt 0 ] || usage_error "submit: -- needs a command"
+      canon+=(-- "${SB_CMD[@]}")
+      opt_value --job-name ${SB_OPTS[@]+"${SB_OPTS[@]}"} || SB_OPTS+=("--job-name=${SB_CMD[0]##*/}") ;;
+  esac
+  [ ${#SB_EXTRA[@]} -gt 0 ] || canon=("${SB_WORDS[@]}")
+  all=(${dirs[@]+"${dirs[@]}"} ${SB_OPTS[@]+"${SB_OPTS[@]}"})
+  wd=$(pwd -P)
+  if opt_value --chdir "${all[@]}"; then case $VALUE in /*) wd=$VALUE ;; *) wd=$wd/$VALUE ;; esac; fi
+  day=$(logs_dir)/$(date +%Y-%m-%d)
+  # the job's logs go to the day folder unless the options or the script name a file for either stream
+  if opt_value --output "${all[@]}" || opt_value --error "${all[@]}"; then
+    if opt_value --output "${all[@]}"; then out=$VALUE
+    elif opt_value --array "${all[@]}"; then out=slurm-%A_%a.out
+    else out=slurm-%j.out; fi
+    if opt_value --error "${all[@]}"; then err=$VALUE; else err=$out; fi
+    case $out in /*) ;; *) out=$wd/$out ;; esac
+    case $err in /*) ;; *) err=$wd/$err ;; esac
+  else
+    if opt_value --array "${all[@]}"; then out=$day/%A_%a.out err=$day/%A_%a.err; else out=$day/%j.out err=$day/%j.err; fi
+    logs=("--output=$out" "--error=$err")
+  fi
+  if [ "$SB_FORM" = cmd ]; then
+    gpu=$(conf logs.gpu_seconds)
+    if [ -n "$gpu" ] && [[ $day != *[\"\$\`\\]* ]]; then SB_OPTS+=("--wrap=$(gpu_wrap "$day" "$gpu" "${SB_CMD[@]}")")
+    else SB_OPTS+=("--wrap=exec $(shq "${SB_CMD[@]}")"); fi
+  fi
+  cmd=(sbatch --parsable ${logs[@]+"${logs[@]}"} ${SB_OPTS[@]+"${SB_OPTS[@]}"})
+  [ "$SB_FORM" != script ] || cmd+=("$SB_SCRIPT" ${SB_ARGS[@]+"${SB_ARGS[@]}"})
+  if [ "$DRY" = 1 ]; then shq "${cmd[@]}"; return 0; fi
+  [ ${#logs[@]} -eq 0 ] && [ -z "${gpu-}" ] || mkdir -p "$day"
+  line=$("${cmd[@]}") || rc=$?
+  id=${line%%$'\n'*} id=${id%%;*}
+  [[ $id =~ ^[0-9]+$ ]] || return $rc
+  record "$id" "$(cluster_name)" "$(date '+%Y-%m-%d %H:%M')" "$root" "$wd" \
+    "$(git -C "$root" rev-parse HEAD 2>/dev/null)" "$(git -C "$root" branch --show-current 2>/dev/null)" \
+    "$(git -C "$root" remote get-url origin 2>/dev/null)" "$out" "$err" "$(shq "${canon[@]}")" | jobs_add
+  printf '%s\n' "$id"
+  return $rc
+}
+
+cmd_cancel() {
+  parse_args cancel "$@"
+  local -a ids
+  local id rc=0
+  mapfile -t ids < <(input_ids)
+  [ ${#ids[@]} -gt 0 ] || return 0
+  for id in "${ids[@]}"; do valid_id "$id" || usage_error "cancel: not a job id: $id"; done
+  if [ "$DRY" = 0 ]; then printf '%s\n' "${ids[@]}" | xargs -r -n 500 scancel || rc=1; fi
+  printf '%s\n' "${ids[@]}"
+  return $rc
+}
+
+# task_list STATES: of the JobID|State lines of a job on stdin, the tasks in STATES as an --array list, or - for a
+# single job in STATES; nothing when none is
+task_list() {
+  awk -F'|' -v re="$1" '
+    NR == 1 { array = ($1 ~ /_/) }
+    { s = $2; sub(/ .*/, "", s) } s !~ re { next }
+    !array { print "-"; exit }
+    { t = $1; sub(/^[0-9]+_/, "", t); gsub(/[][]/, "", t); sub(/%.*/, "", t); n = split(t, l, ",")
+      for (i = 1; i <= n; i++) if (split(l[i], b, "-") == 2) { for (x = b[1]; x <= b[2]; x++) print x } else print l[i] }' |
+    sort -u -k1,1n | awk '
+      $1 == "-" { print; exit }
+      NR == 1 { a = b = $1; next } $1 == b + 1 { b = $1; next }
+      { out = out sep (a == b ? a : a "-" b); sep = ","; a = b = $1 }
+      END { if (NR && a != "") print out sep (a == b ? a : a "-" b) }'
+}
+
+cmd_resubmit() {
+  parse_args resubmit "$@"
+  local id job rec wd commit argv list head rows rc=0
+  local -a words
+  while IFS= read -r id <&3; do
+    valid_id "$id" || { say "resubmit: not a job id: $id"; rc=1; continue; }
+    job=${id%%_*}
+    rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 == j { r = $0 } END { if (r != "") print r }')
+    [ -n "$rec" ] || { say "$id: not in the record file"; rc=1; continue; }
+    split_record "$rec"
+    wd=$(tsv_unesc "${FIELDS[4]}") commit=${FIELDS[5]} argv=$(tsv_unesc "${FIELDS[10]-}")
+    if [[ $id == *_* ]]; then list=${id#*_}
+    else
+      rows=$(sacct -X -n -P -j "$job" -o JobID,State </dev/null) || { say "$id: sacct failed"; rc=1; continue; }
+      list=$(task_list "$(state_regex "$(conf jobs.resubmit)")" <<<"$rows")
+    fi
+    [ -n "$list" ] || { say "$id: no tasks in $(conf jobs.resubmit)"; continue; }
+    eval "words=($argv)" || { say "$id: cannot read its submit words"; rc=1; continue; }
+    head=$(git -C "$wd" rev-parse HEAD 2>/dev/null || true)
+    [ -z "$commit" ] || [ -z "$head" ] || [ "$commit" = "$head" ] || say "$id: submitted at ${commit:0:10}; HEAD is now ${head:0:10}"
+    (
+      cd "$wd" || exit 1
+      SB_EXTRA=()
+      [ "$list" = - ] || SB_EXTRA=("--array=$list")
+      cmd_submit "${words[@]}"
+    ) </dev/null || rc=1
+  done 3< <(input_ids)
+  return $rc
+}
+
+# jobs_table jobs|tasks: the records of list jobs or list tasks for OPT and ARGS, from the record file, squeue and sacct
+jobs_table() {
+  local mode=$1 root since= regex= ids= a
+  local -a acct=(sacct -X -n -P "--delimiter=$TAB" -o JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason,ExitCode,WorkDir,SubmitLine)
+  root=$(project_root)
+  if [ ${#ARGS[@]} -gt 0 ]; then
+    for a in "${ARGS[@]}"; do valid_id "$a" || usage_error "list $mode: not a job id: $a"; done
+    ids="${ARGS[*]}"
+    acct+=(-j "$(printf '%s\n' "${ARGS[@]}" | sed 's/_.*//' | sort -un | paste -sd,)")
+  else
+    since=$(date -d "${OPT[since]:-$(conf jobs.since)}" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) ||
+      usage_error "list $mode: not a date: ${OPT[since]:-$(conf jobs.since)}"
+    acct+=(-u "$USER" -S "$since")
+  fi
+  [ -z "${OPT[state]-}" ] || regex=$(state_regex "${OPT[state]}")
+  {
+    jobs_records | sed 's/^/R\t/'
+    squeue -u "$USER" -h -r -o "%F_%K$TAB%T$TAB%P$TAB%j$TAB%V$TAB%S$TAB%M$TAB%N$TAB%r$TAB-$TAB%Z$TAB%o" | sed 's/^/Q\t/' ||
+      say "squeue failed; queued jobs are missing"
+    "${acct[@]}" | sed 's/^/A\t/' || say "sacct failed; ended jobs are missing"
+  } | awk -F'\t' -v OFS='\t' -v mode="$mode" -v root="$root" -v all="${OPT[all]-}" -v ids="$ids" -v states="$regex" \
+      -v failed="$(state_regex failed)" -v active="$(state_regex active)" -v since="$(tr T ' ' <<<"${since:0:16}")" '
+    function t(s) { if (s ~ /^(|N\/A|Unknown|None|\(null\))$/) return "-"; sub(/T/, " ", s); return substr(s, 1, 16) }
+    function secs(e,   d, n, p) {
+      d = 0; if (e ~ /-/) { d = substr(e, 1, index(e, "-") - 1); e = substr(e, index(e, "-") + 1) }
+      n = split(e, p, ":"); return d * 86400 + (n == 3 ? p[1] * 3600 + p[2] * 60 + p[3] : n == 2 ? p[1] * 60 + p[2] : p[1] + 0)
+    }
+    function esc(s) { gsub(/\\/, "\\\\", s); return s }
+    function dash(s) { return s ~ /^(|None|None assigned|\(null\))$/ ? "-" : s }
+    function row(job, tk,   k) {
+      k = job SUBSEP tk
+      if (k in seen) return
+      seen[k] = 1; K[++nk] = k; J[nk] = job; T[nk] = tk; S[nk] = st; P[nk] = $4; N[nk] = $5; SU[nk] = t($6)
+      ST[nk] = t($7); E[nk] = $8; ND[nk] = dash($9); R[nk] = dash($10); X[nk] = dash($11)
+      if (!(job in first)) { first[job] = nk; order[++nj] = job }
+    }
+    BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) { split(a[i], p, "_"); want[p[1]] = 1; if (2 in p) wtask[p[1] SUBSEP p[2]] = 1; else wjob[p[1]] = 1 } }
+    $1 == "R" { proj[$2] = $5; sub_[$2] = $4; commit[$2] = substr($7, 1, 10); argv[$2] = $12; rec[++nr] = $2; next }
+    {
+      split($2, id, "_"); job = id[1]; tk = id[2]; if (tk == "" || tk == "N/A") tk = "-"
+      if (n) { if (!(job in want)) next }
+      else if (!all && proj[job] != root && $12 != root && index($12, root "/") != 1) next
+      st = $3; sub(/ .*/, "", st)
+      if ($1 == "A" && $13 != "") cmd[job] = $13; else if (!(job in cmd)) cmd[job] = $13
+      if (tk !~ /^\[/) { row(job, tk); next }
+      r = substr(tk, 2, length(tk) - 2); sub(/%.*/, "", r); m = split(r, parts, ",")
+      for (i = 1; i <= m; i++) if (split(parts[i], b, "-") == 2) { for (x = b[1]; x <= b[2]; x++) row(job, x) } else row(job, parts[i])
+    }
+    END {
+      for (i = 1; i <= nk; i++) {
+        if (mode == "tasks") {
+          if (n && !(J[i] in wjob) && !((J[i] SUBSEP T[i]) in wtask)) continue
+          if (states != "" && S[i] !~ states) continue
+          print (T[i] == "-" ? J[i] : J[i] "_" T[i]), S[i], ST[i], E[i], ND[i], R[i], X[i]
+          continue
+        }
+        j = J[i]; c[j]++; if (T[i] != "-") arr[j] = 1
+        if (S[i] == "COMPLETED") done_[j]++
+        else if (S[i] == "RUNNING") { run[j]++; if (ND[i] != "-" && !((j SUBSEP ND[i]) in hn)) { hn[j SUBSEP ND[i]] = 1; nodes[j] = nodes[j] (nodes[j] == "" ? "" : ",") ND[i] } }
+        else if (S[i] ~ active) { pend[j]++; if (!(j in pst)) { pst[j] = S[i]; why[j] = R[i] } }
+        else if (S[i] ~ failed) { fail[j]++; if (!(j in fst)) fst[j] = S[i] }
+        else if (!(j in ost)) ost[j] = S[i]
+        if (ST[i] != "-" && (!(j in start) || ST[i] < start[j])) start[j] = ST[i]
+        if (SU[i] != "-" && (!(j in subm) || SU[i] < subm[j])) subm[j] = SU[i]
+        if (!(j in el) || secs(E[i]) > secs(el[j])) el[j] = E[i]
+      }
+      if (mode == "tasks") exit
+      for (o = 1; o <= nj; o++) {
+        j = order[o]; f = first[j]
+        s = run[j] ? "RUNNING" : pend[j] ? pst[j] : fail[j] ? fst[j] : (j in ost) ? ost[j] : "COMPLETED"
+        if (states != "" && s !~ states) continue
+        print j, s, (arr[j] ? done_[j] + 0 "/" run[j] + 0 "/" pend[j] + 0 "/" fail[j] + 0 "/" c[j] : "-"), N[f], P[f],
+          (j in sub_ ? sub_[j] : (j in subm ? subm[j] : "-")), (j in start ? start[j] : "-"), el[j],
+          (j in nodes ? nodes[j] : "-"), (pend[j] && !run[j] ? why[j] : "-"), (commit[j] == "" ? "-" : commit[j]),
+          (j in argv ? argv[j] : dash(esc(cmd[j])))
+      }
+      # recorded jobs that neither the queue nor accounting knows, such as those of another cluster
+      for (o = 1; o <= nr; o++) {
+        j = rec[o]
+        if (j in first || j in shown || states != "") continue
+        if (n ? !(j in want) : (!all && proj[j] != root) || sub_[j] < since) continue
+        shown[j] = 1
+        print j, "-", "-", "-", "-", sub_[j], "-", "-", "-", "-", (commit[j] == "" ? "-" : commit[j]), argv[j]
+      }
+    }' | sort -s -t "$TAB" -k1,1V
+}
+
+cmd_list_jobs() {
+  parse_args "list jobs" "$@"
+  jobs_table jobs | output ID STATE TASKS NAME PARTITION SUBMITTED START ELAPSED NODES REASON COMMIT COMMAND
+}
+
+cmd_list_tasks() {
+  parse_args "list tasks" "$@"
+  jobs_table tasks | output ID STATE START ELAPSED NODES REASON EXIT
+}

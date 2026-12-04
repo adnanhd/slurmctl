@@ -1,9 +1,10 @@
 # Helpers of the tests in this folder; sourced, never run.
 #
 # sandbox: a temporary folder under $TMPDIR holding HOME, the XDG folders, a work folder and bin/ with a stub for
-# every Slurm and squashfs command, first on PATH. A stub appends its name and arguments to $STUB_LOG, prints
-# $STUBS/<name>.out when that file exists, and exits with the number in $STUBS/<name>.rc, 0 without it; a test
-# replaces a stub with its own script where it needs more.
+# every Slurm command, first on PATH. A stub given only --help prints tests/<name>-help.txt when it exists; else it
+# appends its name and its arguments, quoted as printf %q quotes them, to $STUB_LOG, prints $STUBS/<name>.out when
+# that file exists, and exits with the number in $STUBS/<name>.rc, 0 without it; a test replaces a stub with its own
+# script where it needs more.
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 S=$ROOT/slurmctl
@@ -29,7 +30,8 @@ sandbox() {
 stub() {
   cat >"$SANDBOX/bin/$1" <<EOF
 #!/usr/bin/env bash
-printf '%s\n' "$1 \$*" >>"\$STUB_LOG"
+if [ "\$*" = --help ] && [ -f "$ROOT/tests/$1-help.txt" ]; then cat "$ROOT/tests/$1-help.txt"; exit 0; fi
+{ printf '%s' "$1"; [ \$# -eq 0 ] || printf ' %q' "\$@"; echo; } >>"\$STUB_LOG"
 [ ! -f "\$STUBS/$1.out" ] || cat "\$STUBS/$1.out"
 exit \$(cat "\$STUBS/$1.rc" 2>/dev/null || echo 0)
 EOF

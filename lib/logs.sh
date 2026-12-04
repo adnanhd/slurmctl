@@ -62,8 +62,8 @@ job_logs() {
   case ${id%%.*} in *_*) task=${id%%.*} task=${task#*_} ;; esac
   rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 == j { r = $0 } END { if (r != "") print r }')
   if [ -n "$rec" ]; then
-    IFS=$'\t' read -r _ _ _ _ _ _ _ _ out err _ <<<"$rec"
-    out=$(tsv_unesc "$out") err=$(tsv_unesc "$err")
+    split_record "$rec"
+    out=$(tsv_unesc "${FIELDS[8]-}") err=$(tsv_unesc "${FIELDS[9]-}")
     case $stream in
       "") pats=("$out"); [ "$err" = "$out" ] || pats+=("$err") ;;
       out) pats=("$out") ;;
@@ -96,11 +96,11 @@ cmd_cat() {
   parse_args cat "$@"
   local id f rc=0 n
   local -a files=()
-  while IFS= read -r id; do
+  while IFS= read -r id <&3; do
     n=${#files[@]}
-    mapfile -t -O "$n" files < <(job_logs "$id")
+    mapfile -t -O "$n" files < <(job_logs "$id" </dev/null)
     [ "${#files[@]}" -gt "$n" ] || { say "$id: no logs"; rc=1; }
-  done < <(input_ids)
+  done 3< <(input_ids)
   [ "${#files[@]}" -gt 0 ] || return $rc
   if [ -n "${OPT[follow]-}" ]; then
     for f in "${files[@]}"; do [[ $f != *.sqfs:* ]] || die "cat -f: $f is packed; its job has ended"; done
