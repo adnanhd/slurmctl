@@ -1,45 +1,52 @@
-# Shared helpers for the tests in this directory.  Sourced, never run.
+# Helpers of the tests in this folder; sourced, never run.
 #
-# sandbox: a throwaway directory holding HOME, the XDG directories and a
-# bin/ of stub Slurm commands placed first on PATH.  A stub only records
-# its name and argv in $STUB_LOG and prints nothing, so no real squeue,
-# sacct, sbatch or scancel can be reached, and a test can check that none
-# was called at all.
+# sandbox: a temporary folder under $TMPDIR holding HOME, the XDG folders, a work folder and bin/ with a stub for
+# every Slurm and squashfs command, first on PATH. A stub appends its name and arguments to $STUB_LOG, prints
+# $STUBS/<name>.out when that file exists, and exits with the number in $STUBS/<name>.rc, 0 without it; a test
+# replaces a stub with its own script where it needs more.
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+S=$ROOT/slurmctl
 FAILS=0
 
 sandbox() {
-  SANDBOX="$(mktemp -d)"
+  SANDBOX=$(mktemp -d)
   trap 'rm -rf "$SANDBOX"' EXIT
-  export HOME="$SANDBOX/home"
-  export XDG_CONFIG_HOME="$SANDBOX/config" XDG_DATA_HOME="$SANDBOX/data"
-  export XDG_CACHE_HOME="$SANDBOX/cache" XDG_STATE_HOME="$SANDBOX/state"
-  export XDG_RUNTIME_DIR="$SANDBOX/run" XDG_DATA_DIRS="$SANDBOX/data:/usr/share"
-  export STUB_LOG="$SANDBOX/stub.log"
-  mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
-           "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$SANDBOX/bin" "$SANDBOX/work"
-  : > "$STUB_LOG"
-  local s
-  for s in squeue sacct scontrol sinfo sbatch scancel sreport sacctmgr srun \
-           rclone systemctl; do
-    printf '#!/bin/sh\necho "%s $*" >> "$STUB_LOG"\n' "$s" > "$SANDBOX/bin/$s"
-    chmod +x "$SANDBOX/bin/$s"
-  done
-  export PATH="$SANDBOX/bin:/usr/bin:/bin"
-  unset SLURMCTL_LOG_DIR SLURMCTL_JOBID
+  export HOME=$SANDBOX/home XDG_CONFIG_HOME=$SANDBOX/config XDG_DATA_HOME=$SANDBOX/data
+  export XDG_STATE_HOME=$SANDBOX/state XDG_CACHE_HOME=$SANDBOX/cache XDG_RUNTIME_DIR=$SANDBOX/run
+  export STUBS=$SANDBOX/stubs STUB_LOG=$SANDBOX/stub.log USER=alice NO_COLOR= LC_ALL=C
+  unset SLURMCTL_CONFIG_DIR SLURMCTL_DATA_DIR SLURMCTL_STATE_DIR SLURM_JOB_ID
+  mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$STUBS" \
+    "$SANDBOX/bin" "$SANDBOX/work"
+  : >"$STUB_LOG"
+  local c
+  for c in sbatch scancel scontrol squeue sacct sstat sinfo sacctmgr sshare srun lfs nvidia-smi; do stub "$c"; done
+  export PATH=$SANDBOX/bin:$PATH
   cd "$SANDBOX/work"
 }
 
-ok()   { printf 'ok    %s\n' "$1"; }
+# stub NAME: the default stub described above
+stub() {
+  cat >"$SANDBOX/bin/$1" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "$1 \$*" >>"\$STUB_LOG"
+[ ! -f "\$STUBS/$1.out" ] || cat "\$STUBS/$1.out"
+exit \$(cat "\$STUBS/$1.rc" 2>/dev/null || echo 0)
+EOF
+  chmod +x "$SANDBOX/bin/$1"
+}
+
+ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; FAILS=$((FAILS + 1)); }
-
-# check NAME COND...: pass when the command COND... succeeds
+# check NAME COMMAND...: passes when COMMAND succeeds
 check() { local n=$1; shift; if "$@"; then ok "$n"; else fail "$n"; fi; }
-
-has()     { [[ " $1 " == *" $2 "* ]]; }      # has "words" word
-has_all() { local w ws=$1; shift; for w; do has "$ws" "$w" || return 1; done; }
-has_none(){ local w ws=$1; shift; for w; do has "$ws" "$w" && return 1; done; return 0; }
-no_stub_called() { [ ! -s "$STUB_LOG" ]; }
-
+# same NAME EXPECTED ACTUAL: passes when the two strings are equal, else shows both
+same() {
+  if [ "$2" = "$3" ]; then ok "$1"; else fail "$1"; diff <(printf '%s\n' "$2") <(printf '%s\n' "$3") | sed 's/^/      /'; fi
+}
+has() { [[ $1 == *"$2"* ]]; }
+called() { grep -q "^$1" "$STUB_LOG"; }
+not_called() { ! grep -q "^$1" "$STUB_LOG"; }
+# tree_sum DIR: one line per file under DIR with its checksum, to compare a tree before and after a command
+tree_sum() { (cd "$1" && find . -type f -print0 | sort -z | xargs -0r md5sum); }
 finish() { [ "$FAILS" -eq 0 ] || { printf '%d failed\n' "$FAILS"; exit 1; }; }

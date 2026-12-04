@@ -1,0 +1,64 @@
+# Shipped settings of slurmctl. Override a key in ~/.config/slurmctl/config.toml (settings for every machine) or
+# ~/.local/share/slurmctl/config.toml (settings of this machine); `slurmctl list config` prints each value with its
+# origin. An empty value turns its feature off.
+
+[jobs]
+# How far back list jobs and list tasks look when given neither --since nor ids, as date(1) reads it.
+since = "14 days ago"
+# State groups that --state takes besides the Slurm state names.
+active = "PENDING,RUNNING,CONFIGURING,COMPLETING,SUSPENDED,REQUEUED,RESIZING"
+failed = "FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE"
+ended = "COMPLETED,CANCELLED,FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE,PREEMPTED,REVOKED"
+# The tasks resubmit sends again when given a job id: a state group or state names.
+resubmit = "failed"
+
+[logs]
+# Folder of the plain logs, one subfolder per submission day, and of the month images; relative paths start in
+# the state folder.
+dir = "logs"
+# Months of images to keep; packing deletes older images whole.
+keep_months = 12
+# Logs to keep across all images; packing deletes the oldest images whole above it.
+keep_logs = 200000
+# Seconds between the GPU samples that a submit -- CMD job appends to <job>.gpu.tsv beside its logs.
+gpu_seconds = ""
+# Folders of the older log layout, read by list leftovers and list history.
+legacy = "~/.slurm/log ~/.slurm"
+
+[pack]
+# The packer job: its name, partition (empty: the cluster's default), time limit, memory and mksquashfs options.
+name = "slurmctl-pack"
+partition = ""
+time = "01:00:00"
+mem = "2G"
+options = "-no-progress"
+
+[usage]
+# Flags of list usage: a share of the allocation below which use is low, a ratio of peak to average above which
+# use is spiky, and the seconds a job must have run before it gets a flag.
+cpu_low = 0.5
+mem_low = 0.25
+gpu_low = 0.3
+spike = 4
+min_elapsed = 600
+
+[nodes]
+# States in which a node takes new jobs; the free CPUs, GPUs and memory of a node in any other state are 0.
+free_states = "idle,mixed,completing,planned"
+
+[allocation]
+# The TRES that list allocation reports, and the filesystems whose lfs quota it reports (empty: none).
+tres = "cpu,gres/gpu,mem"
+quota = ""
+
+[update]
+# The keys update job changes; it skips any other key in its input.
+keys = "Account,ArrayTaskThrottle,Comment,Deadline,Dependency,ExcNodeList,Features,Gres,JobName,MailType,MailUser,MinMemoryCPU,MinMemoryNode,Nice,NumCPUs,NumNodes,NumTasks,Partition,Priority,QOS,ReqNodeList,Requeue,ReservationName,StartTime,TimeLimit,TimeMin,WorkDir"
+
+[update.values]
+# The list command whose first column completes the value of each key.
+Partition = "partitions"
+QOS = "qos"
+Account = "accounts"
+ExcNodeList = "nodes"
+ReqNodeList = "nodes"

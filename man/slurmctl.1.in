@@ -1,122 +1,206 @@
-.\" Template for slurmctl.1: scripts/gen-docs.py fills in the marked parts
-.\" from the dispatcher, libexec/slurmctl/*.sh and lib/*.sh, reading them only.
-.TH SLURMCTL 1 2026-11-08 "slurmctl" "User Commands"
+.\" Template of slurmctl.1: `make man` fills in the commands and options from lib/spec.tsv and the settings from
+.\" lib/defaults.toml.
+.TH SLURMCTL 1 2026-12-05 "slurmctl" "User Commands"
 .SH NAME
-slurmctl \- submit, follow and inspect SLURM jobs, with a history per project
+slurmctl \- submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs
 .SH SYNOPSIS
-.\" @generated synopsis
+.B slurmctl
+[\fIOPTION\fR...] \fICOMMAND\fR ...
 .SH DESCRIPTION
 .B slurmctl
-wraps
+submits jobs with
 .BR sbatch ,
-.BR squeue ,
-.BR sacct ,
-.BR scontrol ,
-.B sreport
-and
-.B scancel
-for the jobs of one project.
-The project is the git repository the current directory is in, or the
-current directory outside one.
-Every job
-.B submit
-starts is appended to the project's history file, with the script, the
-git commit, branch and remote, and its output paths; the other commands
-read it.
+records each one with the git commit, branch and remote of the folder it was submitted from, and lists jobs,
+tasks, nodes, partitions, accounts and logs as records that its write commands read back.
 .PP
-A command that acts on one job takes the most recent job in the history
-that is not cancelled, resubmitted or archived, unless
-.B \-j
-names one.
-.B \-j
-and
-.B \-\-job
-are taken from anywhere on the command line, before or after the
-command.
-With no command, or with
-.B \-\-help
-alone,
-.B slurmctl
-prints the overview of every command;
-.B \-\-help
-after a command prints that command's help.
+A
+.B list
+command prints records on standard output, one per line, fields separated by tabs, the id first.
+On a terminal the records are aligned under a header and their states are colored; piped, they are plain
+tab-separated lines without a header, and an empty answer prints nothing.
+Backslash, tab, newline, carriage return and other control bytes in a field are written as
+\fB\e\e\fR, \fB\et\fR, \fB\en\fR, \fB\er\fR and \fB\ex\fINN\fR.
+Messages go to standard error.
 .PP
-When a job asks for a GPU, by a
-.B \-\-gres
-value that mentions
-.B gpu
-on the command line or in an
-.B #SBATCH \-\-gres=
-line of the script,
+A write command (\fBcancel\fR, \fBresubmit\fR, \fBupdate job\fR, \fBadd jobs\fR, \fBpack logs\fR,
+\fBremove leftovers\fR) acts on the ids given as arguments, or, given none, on the first field of each record
+on standard input; with neither it does nothing.
+With \fB\-n\fR it prints what it would do and changes nothing.
+.PP
+The project of a command is the git top level of the current folder, or the current folder outside a
+repository; \fB\-C\fR \fIDIR\fR runs the command in \fIDIR\fR.
+.SS Submitting
 .B submit
-wraps the script so that
-.B nvidia\-smi
-samples the GPUs every
-.B SLURMCTL_GPU_INTERVAL
-seconds into a CSV file in
-.BR SLURMCTL_LOG_DIR ,
-which
-.B util
-and
-.B status \-\-eff
-read.
-.SH OPTIONS
-.\" @generated options
+passes every option to
+.BR sbatch ,
+before or after \fISCRIPT\fR, and the words after \fISCRIPT\fR to the script; after \fISCRIPT\fR, \fB\-\-\fR
+ends the options.
+Given \fB\-\-\fR before any script, it submits \fICMD\fR [\fIARG\fR...] as the whole job, each word quoted for
+.BR sh .
+Its own options are \fB\-\-dry\-run\fR, which prints the sbatch command and submits nothing, and the
+global \fB\-n\fR before the command; \fB\-n\fR after it is the sbatch option.
+The options of sbatch, among them \fB\-\-input\fR \fIFILE\fR for the job's standard input and
+\fB\-\-wait\fR, come from \fBsbatch \-\-help\fR.
+.PP
+Unless the options or the script's \fB#SBATCH\fR lines name an output or error file, the job writes
+\fI<job>.out\fR and \fI<job>.err\fR, or \fI<job>_<task>.out\fR and \fI<job>_<task>.err\fR for an array, into
+the subfolder of \fBlogs.dir\fR named for the day of submission.
+When \fBlogs.gpu_seconds\fR is set, a \fB\-\-\fR job also appends a GPU sample of every task to
+\fI<job>.gpu.tsv\fR beside them.
+.B submit
+prints the job id and adds the job to the record file.
+.SS Logs
+Plain logs stay in their day folder until
+.B pack logs
+folds the logs of ended jobs into one squashfs image per month, \fI<YYYY\-MM>.sqfs\fR in \fBlogs.dir\fR, and
+removes the plain files it packed.
+Outside a Slurm job it submits itself as a job, its input given with sbatch \fB\-\-input\fR and named
+\fBpack.name\fR with \fB\-\-dependency=singleton\fR, so that one packer at a time writes the images; inside
+the job it holds a lock in \fBlogs.dir\fR while it appends to the images, and then deletes the oldest whole
+images beyond \fBlogs.keep_months\fR months or \fBlogs.keep_logs\fR logs.
+.B cat
+prints plain logs and extracts packed ones with
+.BR unsquashfs .
 .SH COMMANDS
-.\" @generated commands
-.\" @prose help
-.PP
-Prints the overview of every command, as
-.B slurmctl
-with no command does.
-.\" @end
+.\" @commands
+.SH OPTIONS
+.\" @options
+.SH RECORDS
+.TP
+.B list jobs
+id, state, tasks (completed/running/pending/failed/total of an array), partition, name, elapsed time, nodes,
+pending reason, submitted, commit, command.
+Without ids, the recorded jobs of the project submitted since \fB\-\-since\fR or \fBjobs.since\fR, and the
+user's queued jobs whose working folder is in the project; with \fB\-\-all\fR, those of every project.
+.TP
+.B list tasks
+id, state, elapsed time, nodes, pending reason, exit code, start.
+.TP
+.B list settings
+id, key, value: every \fIKEY\fR=\fIVALUE\fR of \fBscontrol show job\fR.
+.B update job
+reads these records, skips keys outside \fBupdate.keys\fR and values that equal the job's, and prints the
+records it changed.
+.TP
+.B list usage
+id, state, elapsed time, CPUs, CPU use (share of the CPUs' time), requested memory, peak memory, average
+memory, disk read, disk written, network (the \fBic/ofed\fR TRES), GPUs, GPU use, GPU memory, flags.
+Sizes are in bytes.
+Running jobs are read with \fBsstat\fR, ended ones with \fBsacct\fR.
+GPU use comes from the job's \fI<job>.gpu.tsv\fR, or with \fB\-\-gpu\fR from
+\fBsrun \-\-overlap \-\-jobid\fR \fIID\fR \fBnvidia\-smi\fR on each node of a running job.
+The flags are \fBcpu\-low\fR, \fBmem\-low\fR and \fBgpu\-low\fR below \fBusage.cpu_low\fR, \fBusage.mem_low\fR
+and \fBusage.gpu_low\fR, and \fBmem\-spike\fR and \fBgpu\-spike\fR when the peak exceeds \fBusage.spike\fR
+times the average; a job that has run less than \fBusage.min_elapsed\fR seconds gets none.
+Slurm keeps no count of the files a job creates; the quota of the filesystem is in
+.BR "list allocation" .
+.TP
+.B list nodes
+node, partition, state as \fBsinfo\fR prints it (idle, mixed, allocated, drained, draining, down, reserved and
+the others, with their suffixes), free CPUs, CPUs, free GPUs, GPUs, free memory, memory (megabytes),
+reason.
+Free resources of a node outside \fBnodes.free_states\fR are 0.
+.TP
+.B list partitions
+partition, availability, time limit, nodes.
+.TP
+.B list qos
+QOS, priority, wall time limit, per-account and per-user TRES limits.
+.TP
+.B list accounts
+account, cluster.
+.TP
+.B list allocation
+id, limit, TRES, in use, granted (\fB\-\fR when there is no limit).
+The ids are the account, \fIACCOUNT\fR/\fIUSER\fR for the user's association and
+\fBqos:\fR\fIQOS\fR for the limits of a QOS on the account and the user, all as
+\fBscontrol show assoc_mgr\fR reports them; \fBGrpTRESMins\fR is the use since the last reset.
+With \fB\-\-users\fR, one \fBGrpTRESMins\fR record per user of the account, from \fBsshare\fR.
+For each filesystem of \fBallocation.quota\fR, the files and bytes of the user's group as \fBlfs quota\fR
+reports them, the soft limit as granted.
+.TP
+.B list logs
+id (the file name), plain or packed, size, modified, path (for a packed log \fIIMAGE\fR:\fIPATH\fR).
+.TP
+.B list leftovers
+path, kind (log, gpu, wrapper, history or other), size, modified: the files in the folders of
+\fBlogs.legacy\fR.
+.TP
+.B list history
+the jobs of the history files in the folders of \fBlogs.legacy\fR, as the record file keeps them;
+.B add jobs
+reads them.
+.TP
+.B list config
+key, value, origin.
+.SH SETTINGS
+.\" @settings
 .SH EXIT STATUS
 .TP
 .B 0
-Success, and every help text.
+Success, also when there was nothing to do.
 .TP
 .B 1
-An unknown command, no job to act on, a script that does not exist, an
-option missing its argument, or another error.
-A failing SLURM command ends the run with its own status.
+A Slurm command failed, an id or file was not found, or a write did not take effect for every input.
+.TP
+.B 2
+A usage error: an unknown command or option, or a missing value.
 .SH ENVIRONMENT
 .TP
-.B SLURMCTL_LOG_DIR
-Where job output, history and GPU samples are kept; default
-.IR ~/.slurm/log .
+.B SLURMCTL_CONFIG_DIR\fR, \fBSLURMCTL_DATA_DIR\fR, \fBSLURMCTL_STATE_DIR
+The folders of the settings for every machine, of this machine's settings, and of the record file and logs;
+else \fI$XDG_CONFIG_HOME/slurmctl\fR, \fI$XDG_DATA_HOME/slurmctl\fR and \fI$XDG_STATE_HOME/slurmctl\fR, else
+the XDG defaults.
 .TP
-.B SLURMCTL_NO_GPU_MONITOR
-When set,
-.B submit
-does not wrap GPU jobs with the GPU monitor.
-.TP
-.B SLURMCTL_GPU_INTERVAL
-Seconds between GPU samples; default 30.
+.B NO_COLOR
+When set, a terminal gets no colors.
 .SH FILES
 .TP
-.I $SLURMCTL_LOG_DIR/<project>.slurm.log
-The project's history, one JSON object per job;
-.I <project>
-is the project's path with every
-.B /
-turned into
-.BR \- .
+.I $SLURMCTL_STATE_DIR/.jobs.tsv
+The record file: id, cluster, submitted, project, working folder, commit, branch, remote, output and error
+paths, and the submit arguments of each job, with a header line, sorted by id.
 .TP
-.I $SLURMCTL_LOG_DIR/*.out
-.TQ
-.I $SLURMCTL_LOG_DIR/*.err
-Job output, unless the script or
-.B submit
-names other paths;
-.B clean
-removes these.
+.I logs.dir/<YYYY\-MM\-DD>/
+The plain logs of the jobs submitted that day.
 .TP
-.I $SLURMCTL_LOG_DIR/<job>_<task>_gpu.csv
-GPU samples of a monitored job.
+.I logs.dir/<YYYY\-MM>.sqfs
+The packed logs of one month.
+.SH EXAMPLES
+.TP
+.B slurmctl submit \-\-array=0\-9 \-p gpu run.slurm data/a.csv
+Submit an array job with an argument for the script.
+.TP
+.B slurmctl submit \-\-gres=gpu:1 \-\-time=2:00:00 \-\- python train.py \-\-lr 0.1
+Submit a command as the whole job.
+.TP
+.B slurmctl list jobs \-\-state failed | slurmctl resubmit \-n
+Show what resubmitting the failed jobs of the project would submit.
+.TP
+.B slurmctl list tasks \-\-state pending 1234 | slurmctl cancel
+Cancel the pending tasks of array job 1234.
+.TP
+.B slurmctl update job 1234 ArrayTaskThrottle=4 TimeLimit=12:00:00
+Let four tasks run at once and shorten the time limit.
+.TP
+.B slurmctl list usage \-\-gpu 1234
+CPU, memory, disk and GPU use of a running job, with its flags.
+.TP
+.B slurmctl list nodes \-\-partition gpu \-\-state idle,mixed
+The nodes of a partition that take jobs, with their free resources.
+.TP
+.B slurmctl list logs \-\-plain | slurmctl pack logs
+Fold the plain logs of ended jobs into the month images, as a job.
+.TP
+.B slurmctl cat 1234_7.err
+Print the error log of task 7.
 .SH SEE ALSO
 .BR sbatch (1),
+.BR scancel (1),
+.BR scontrol (1),
 .BR squeue (1),
 .BR sacct (1),
-.BR scontrol (1),
-.BR sreport (1),
-.BR scancel (1)
+.BR sstat (1),
+.BR sinfo (1),
+.BR sshare (1),
+.BR mksquashfs (1),
+.BR unsquashfs (1)

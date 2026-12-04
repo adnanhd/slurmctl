@@ -1,0 +1,45 @@
+# The commands and options of slurmctl, the one source of its help, man page, completion and option parsing.
+# about	WHAT THE TOOL DOES
+# group	TITLE
+# cmd	COMMAND	SYNOPSIS	DESCRIPTION
+# opt	SPELLINGS	METAVAR	DESCRIPTION
+about	Submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs.
+group	Job Commands
+cmd	submit	[OPTION...] SCRIPT [ARG...]	Submit SCRIPT with sbatch and record it
+cmd	submit	[OPTION...] -- CMD [ARG...]	Submit CMD as the whole job
+cmd	cancel	[-n] [ID...]	Cancel jobs or array tasks
+cmd	resubmit	[-n] [ID...]	Submit the failed tasks of jobs again
+cmd	update job	[-n] [ID KEY=VALUE...]	Change settings of a queued or running job
+cmd	add jobs	[-n]	Add the job records on stdin to the record file
+group	Job List Commands
+cmd	list jobs	[--all] [--state STATE] [--since DATE] [ID...]	Jobs with state, tasks, time, place, commit and command
+cmd	list tasks	[--state STATE] [ID...]	The array tasks of jobs
+cmd	list settings	[ID...]	Every setting scontrol shows for jobs
+cmd	list usage	[--gpu] [ID...]	CPU, memory, disk, network and GPU use of jobs, with flags
+cmd	list history		The jobs the older history files hold
+group	Cluster Commands
+cmd	list nodes	[--partition PART] [--state NODESTATE] [NODE...]	Nodes with state, partition, free CPUs, GPUs and memory
+cmd	list partitions		Partitions with state, time limit and nodes
+cmd	list qos		QOS the user may submit with
+cmd	list accounts		Accounts the user may charge
+cmd	list allocation	[--users] [ACCOUNT...]	Limits of accounts and quotas, and what is in use
+group	Log Commands
+cmd	list logs	[--plain] [ID...]	Logs of jobs, plain or packed
+cmd	cat	[-f] ID...	Print the logs of jobs, tasks or streams
+cmd	pack logs	[-n] [ID...]	Fold the logs of ended jobs into month images
+cmd	list leftovers		Files the older log layout left behind
+cmd	remove leftovers	[-n] [PATH...]	Remove leftover files
+group	Setting Commands
+cmd	list config		Every setting with its origin
+opt	-h --help		Show this help
+opt	-V --version		Show the version
+opt	-n --dry-run		Print what a write would do; write nothing
+opt	-C	DIR	Run in DIR
+opt	--all		Jobs of every project, not only this one
+opt	--state	STATE	Only records in STATE; several are comma-separated
+opt	--since	DATE	Only jobs submitted at or after DATE
+opt	--gpu		Also sample the GPUs of running jobs with nvidia-smi
+opt	--partition	PART	Only nodes of PART
+opt	--users		Also each user's use of the accounts
+opt	--plain		Only logs not packed yet
+opt	-f --follow		Follow the log of a running job
