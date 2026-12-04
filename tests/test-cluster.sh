@@ -39,8 +39,10 @@ cat >"$SANDBOX/bin/sacctmgr" <<'EOF'
 #!/usr/bin/env bash
 { printf 'sacctmgr'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
 case " $* " in
-  *" show assoc "*format=qos*) echo 'romer,romer-short' ;;
-  *" show assoc "*) echo 'romer|cuda' ;;
+  *" format=qos "*) echo 'romer,romer-short' ;;
+  *" format=account "*) echo 'romer' ;;
+  *" format=account,qos "*) echo 'romer|romer,romer-short' ;;
+  *" format=account,cluster "*) echo 'romer|cuda' ;;
   *" show qos "*) printf '%s\n' 'romer|2000|||cpu=1024|||' 'romer-short|50|06:00:00||cpu=1024|||' ;;
 esac
 EOF
@@ -50,4 +52,82 @@ same "list qos prints the user's QOS and their limits" \
 romer-short	50	06:00:00	-	cpu=1024	-	-	-" "$("$S" list qos)"
 check "list qos asks only for the user's QOS" has "$(grep 'show qos' "$STUB_LOG")" 'show qos romer\,romer-short '
 same "list accounts prints the user's accounts" "romer	cuda" "$("$S" list accounts)"
+
+# the limits of the account, the user's association and the QOS, and the group quota
+cat >"$STUBS/assoc.out" <<'EOF'
+Current Association Manager state
+
+Association Records
+
+ClusterName=cuda Account=romer UserName= Partition= Priority=0 ID=42
+    SharesRaw/Norm/Level/Factor=1/0.00/356/0.00
+    ParentAccount=root(1) Lft=2744 DefAssoc=No
+    GrpJobs=N(34) GrpJobsAccrue=N(6)
+    GrpSubmitJobs=400(85) GrpWall=N(27695689.53)
+    GrpTRES=cpu=2048(992),mem=N(11172608),energy=N(0),node=N(27),gres/gpu=N(62)
+    GrpTRESMins=cpu=N(575953916),mem=N(5365626810437),gres/gpu=N(37109975)
+    MaxJobs= MaxJobsAccrue= MaxSubmitJobs= MaxWallPJ=
+    MaxTRESPJ=
+    Comment=(null)
+ClusterName=cuda Account=romer UserName=alice(11435) Partition= Priority=0 ID=174
+    GrpTRES=cpu=256(512),mem=N(5171200),gres/gpu=N(32)
+EOF
+cat >"$STUBS/qos.out" <<'EOF'
+Current Association Manager state
+
+QOS Records
+
+QOS=romer(14)
+    UsageRaw=8030438047.000000
+    GrpJobs=N(10) GrpJobsAccrue=N(1) GrpSubmitJobs=N(17) GrpWall=N(6320700.90)
+    MaxWallPJ=
+    Priority=2000
+    Account Limits
+      romer
+        MaxJobsPA=N(10) MaxJobsAccruePA=N(1) MaxSubmitJobsPA=N(17)
+        MaxTRESPA=cpu=1024(304),mem=N(3537408),gres/gpu=N(19)
+      zbudak
+        MaxTRESPA=cpu=1024(0),mem=N(0)
+    User Limits
+      bob(15726)
+        MaxTRESPU=cpu=N(0)
+      alice(11435)
+        MaxJobsPU=N(3)
+        MaxTRESPU=cpu=N(192),gres/gpu=N(12)
+EOF
+cat >"$SANDBOX/bin/scontrol" <<'EOF'
+#!/usr/bin/env bash
+{ printf 'scontrol'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
+case " $* " in *" flags=assoc "*) cat "$STUBS/assoc.out" ;; *" flags=qos "*) cat "$STUBS/qos.out" ;; *) cat "$STUBS/scontrol.out" ;; esac
+EOF
+chmod +x "$SANDBOX/bin/scontrol"
+printf '%s\n' 'Disk quotas for grp alice (gid 11435):' '/arf/a/very/long/mount/point' \
+  '                1827411456*  2097152000 2147483648       -  772132  1000000 1200000       -' >"$STUBS/lfs.out"
+alloc=$("$S" list allocation)
+same "list allocation prints each limit of the account with its use" \
+  "romer	GrpJobs	jobs	34	-
+romer	GrpJobsAccrue	jobs	6	-
+romer	GrpSubmitJobs	jobs	85	400
+romer	GrpWall	wall	27695689.53	-
+romer	GrpTRES	cpu	992	2048
+romer	GrpTRES	mem	11172608	-
+romer	GrpTRES	gres/gpu	62	-
+romer	GrpTRESMins	cpu	575953916	-
+romer	GrpTRESMins	mem	5365626810437	-
+romer	GrpTRESMins	gres/gpu	37109975	-" "$(grep '^romer	' <<<"$alloc")"
+same "the user's association is ACCOUNT/USER" "romer/alice	GrpTRES	cpu	512	256" "$(grep '^romer/alice	GrpTRES	cpu' <<<"$alloc")"
+same "a QOS keeps its own limits, the account's and the user's" \
+  "qos:romer/romer	MaxTRESPA	cpu	304	1024
+qos:romer/alice	MaxTRESPU	cpu	192	-" "$(grep -E '^qos:romer/(romer|alice)	MaxTRES..	cpu' <<<"$alloc")"
+check "a QOS leaves out other accounts and users" test "$(grep -c 'zbudak\|bob' <<<"$alloc")" = 0
+check "list allocation asks for the user's association" has "$(grep 'flags=assoc' "$STUB_LOG" | tail -1)" "accounts=romer users=alice"
+check "without allocation.quota no quota is read" not_called lfs
+printf '[allocation]\nquota = "/arf/a/very/long/mount/point"\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"
+same "allocation.quota adds the group quota of each filesystem" \
+  "/arf/a/very/long/mount/point:$(id -gn)	quota	bytes	1871269330944	2147483648000
+/arf/a/very/long/mount/point:$(id -gn)	limit	bytes	1871269330944	2199023255552
+/arf/a/very/long/mount/point:$(id -gn)	quota	files	772132	1000000
+/arf/a/very/long/mount/point:$(id -gn)	limit	files	772132	1200000" "$("$S" list allocation | grep '^/arf')"
+"$S" list allocation --users >/dev/null
+check "--users asks for every user of the account" test "$(grep 'flags=assoc' "$STUB_LOG" | tail -1 | grep -c users=)" = 0
 finish

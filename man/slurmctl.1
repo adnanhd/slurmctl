@@ -239,13 +239,15 @@ associations.
 account, cluster, for each of the user's associations.
 .TP
 .B list allocation
-id, limit, TRES, in use, granted (\fB\-\fR when there is no limit).
-The ids are the account, \fIACCOUNT\fR/\fIUSER\fR for the user's association and
-\fBqos:\fR\fIQOS\fR for the limits of a QOS on the account and the user, all as
-\fBscontrol show assoc_mgr\fR reports them; \fBGrpTRESMins\fR is the use since the last reset.
-With \fB\-\-users\fR, one \fBGrpTRESMins\fR record per user of the account, from \fBsshare\fR.
-For each filesystem of \fBallocation.quota\fR, the files and bytes of the user's group as \fBlfs quota\fR
-reports them, the soft limit as granted.
+id, limit, TRES, in use, granted (\fB\-\fR when there is no limit), for each \fBGrp\fR and \fBMax\fR limit as
+\fBscontrol show assoc_mgr\fR reports it, of the TRES in \fBallocation.tres\fR and of jobs and wall time.
+The ids are the account (the user's accounts, or \fIACCOUNT\fR...), \fIACCOUNT\fR/\fIUSER\fR for the user's
+association, \fBqos:\fR\fIQOS\fR for the limits of a QOS of these associations, and
+\fBqos:\fR\fIQOS\fR/\fIACCOUNT\fR and \fBqos:\fR\fIQOS\fR/\fIUSER\fR for its limits per account and per user.
+The use of \fBGrpTRESMins\fR is the TRES-minutes used since the last reset of the account's usage.
+With \fB\-\-users\fR, the associations and QOS limits of every user of the accounts.
+For each filesystem of \fBallocation.quota\fR, the id \fIFILESYSTEM\fR:\fIGROUP\fR has the bytes and files of the
+user's group as \fBlfs quota\fR reports them, with the soft limit as \fBquota\fR and the hard one as \fBlimit\fR.
 .TP
 .B list logs
 id (the file name), plain or packed, size, modified, path (for a packed log \fIIMAGE\fR:\fIPATH\fR).

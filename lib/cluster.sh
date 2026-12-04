@@ -63,3 +63,63 @@ cmd_list_accounts() {
   parse_args "list accounts" "$@"
   my_assocs account cluster | awk -F'|' -v OFS='\t' '!seen[$0]++ { print $1, $2 }' | sort | output ACCOUNT CLUSTER
 }
+
+cmd_list_allocation() {
+  parse_args "list allocation" "$@"
+  local accounts qos fs group
+  local -a who=("users=$USER")
+  [ -z "${OPT[users]-}" ] || who=()
+  if [ ${#ARGS[@]} -gt 0 ]; then accounts=$(IFS=,; printf '%s' "${ARGS[*]}")
+  else accounts=$(my_assocs account | sort -u | paste -sd,); fi
+  [ -n "$accounts" ] || return 0
+  qos=$(my_assocs account qos | awk -F'|' -v a=",$accounts," 'index(a, "," $1 ",") { print $2 }' | tr ',' '\n' | grep . | sort -u | paste -sd,)
+  group=$(id -gn)
+  {
+    scontrol show assoc_mgr "accounts=$accounts" ${who[@]+"${who[@]}"} flags=assoc | sed 's/^/S\t/' || say "scontrol failed; association limits are missing"
+    [ -z "$qos" ] || scontrol show assoc_mgr flags=qos "qos=$qos" | sed 's/^/Q\t/' || say "scontrol failed; QOS limits are missing"
+    for fs in $(conf allocation.quota); do
+      # lfs puts a long filesystem name on a line of its own, its numbers on the next
+      lfs quota -q -g "$group" "$fs" | awk -v OFS='\t' -v fs="$fs" -v id="$fs:$group" '
+        $1 == fs { s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", id, s; exit }' ||
+        say "lfs quota failed on $fs"
+    done
+  } | awk -F'\t' -v OFS='\t' -v tres=",$(conf allocation.tres)," -v accounts=",$accounts," -v me="$USER" -v all="${OPT[users]-}" '
+    function limits(id, s,   n, i, t, k, v, m, j, kv, name, lim, used) {
+      n = split(s, t, " ")
+      for (i = 1; i <= n; i++) {
+        k = t[i]; v = substr(k, index(k, "=") + 1); k = substr(k, 1, index(k, "=") - 1)
+        if (k !~ /^(Grp|Max)[A-Za-z]+$/ || v !~ /\(/) continue
+        if (index(v, "=")) {
+          m = split(v, kv, ",")
+          for (j = 1; j <= m; j++) {
+            name = substr(kv[j], 1, index(kv[j], "=") - 1); if (index(tres, "," name ",") == 0) continue
+            lim = substr(kv[j], index(kv[j], "=") + 1); used = lim; sub(/^[^(]*\(/, "", used); sub(/\).*/, "", used); sub(/\(.*/, "", lim)
+            print id, k, name, used, (lim == "N" ? "-" : lim)
+          }
+        } else {
+          used = v; sub(/^[^(]*\(/, "", used); sub(/\).*/, "", used); lim = v; sub(/\(.*/, "", lim)
+          print id, k, (k ~ /Wall/ ? "wall" : "jobs"), used, (lim == "N" ? "-" : lim)
+        }
+      }
+    }
+    $1 == "S" && $2 ~ /^ClusterName=/ {
+      a = $2; sub(/.* Account=/, "", a); sub(/ .*/, "", a); u = $2; sub(/.* UserName=/, "", u); sub(/[( ].*/, "", u)
+      id = (u == "" ? a : a "/" u); next
+    }
+    $1 == "S" && id != "" { limits(id, $2); next }
+    $1 == "Q" && $2 ~ /^QOS=/ { q = $2; sub(/^QOS=/, "", q); sub(/\(.*/, "", q); qid = "qos:" q; mode = ""; next }
+    $1 == "Q" && $2 ~ /^ +Account Limits/ { mode = "a"; next }
+    $1 == "Q" && $2 ~ /^ +User Limits/ { mode = "u"; next }
+    $1 == "Q" && $2 !~ /=/ && mode != "" { e = $2; gsub(/^ +| +$/, "", e); sub(/\(.*/, "", e)
+      keep = (mode == "a" ? index(accounts, "," e ",") > 0 : (all || e == me)); next }
+    $1 == "Q" && qid != "" { if (mode == "") limits(qid, $2); else if (keep) limits(qid "/" e, $2); next }
+    $1 == "F" {
+      # kbytes used, quota, limit, grace, files used, quota, limit, grace; 0 is no limit
+      n = split($3, t, " "); for (i = 1; i <= n; i++) sub(/\*$/, "", t[i])
+      b = sprintf("%.0f", t[1] * 1024)
+      print $2, "quota", "bytes", b, (t[2] > 0 ? sprintf("%.0f", t[2] * 1024) : "-")
+      print $2, "limit", "bytes", b, (t[3] > 0 ? sprintf("%.0f", t[3] * 1024) : "-")
+      print $2, "quota", "files", t[5], (t[6] > 0 ? t[6] : "-")
+      print $2, "limit", "files", t[5], (t[7] > 0 ? t[7] : "-")
+    }' | output ID LIMIT TRES USED GRANTED
+}
