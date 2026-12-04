@@ -216,19 +216,22 @@ Slurm keeps no count of the files a job creates; the quota of the filesystem is 
 .BR "list allocation" .
 .TP
 .B list nodes
-node, partition, state as \fBsinfo\fR prints it (idle, mixed, allocated, drained, draining, down, reserved and
-the others, with their suffixes), free CPUs, CPUs, free GPUs, GPUs, free memory, memory (megabytes),
-reason.
+node, partitions (comma-separated), state as \fBsinfo\fR prints it (idle, mixed, allocated, drained, draining,
+down, reserved and the others, with their suffixes), free CPUs, CPUs, free GPUs, GPUs, free memory, memory
+(megabytes), reason.
 Free resources of a node outside \fBnodes.free_states\fR are 0.
+\fB\-\-state\fR keeps the nodes whose state starts with one of its names, so \fBdrain\fR keeps drained and
+draining nodes.
 .TP
 .B list partitions
-partition, availability, time limit, nodes.
+partition, availability, time limit, nodes allocated/idle/other/total, CPUs allocated/idle/other/total.
 .TP
 .B list qos
-QOS, priority, wall time limit, per-account and per-user TRES limits.
+QOS, priority, MaxWall, MaxTRESPU, MaxTRESPA, MaxJobsPU, MaxSubmitPU, GrpTRES, for each QOS of the user's
+associations.
 .TP
 .B list accounts
-account, cluster.
+account, cluster, for each of the user's associations.
 .TP
 .B list allocation
 id, limit, TRES, in use, granted (\fB\-\fR when there is no limit).
