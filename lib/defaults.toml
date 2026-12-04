@@ -55,8 +55,16 @@ quota = ""
 # The keys update job changes; it skips any other key in its input.
 keys = "Account,ArrayTaskThrottle,Comment,Deadline,Dependency,ExcNodeList,Features,Gres,JobName,MailType,MailUser,MinMemoryCPU,MinMemoryNode,Nice,NumCPUs,NumNodes,NumTasks,Partition,Priority,QOS,ReqNodeList,Requeue,ReservationName,StartTime,TimeLimit,TimeMin,WorkDir"
 
+[submit.values]
+# The list command whose first column completes the value of each option of submit.
+partition = "partitions"
+qos = "qos"
+account = "accounts"
+nodelist = "nodes"
+exclude = "nodes"
+
 [update.values]
-# The list command whose first column completes the value of each key.
+# The list command whose first column completes the value of each key of update job.
 Partition = "partitions"
 QOS = "qos"
 Account = "accounts"

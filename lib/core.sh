@@ -321,7 +321,33 @@ complete_words() {
   else
     key=$verb
   fi
-  [ "$key" = submit ] && return 3
+  if [ "$key" = submit ]; then
+    # the options of the batch command and the values of submit.values; after -- or a script, files
+    batch_options
+    takes=
+    while [ $i -lt $n ]; do
+      prev=${w[i]} takes=
+      case $prev in
+        --) return 3 ;;
+        --*=* | -) ;;
+        -*) [ "${BATCH_TAKES[$prev]-0}" != 1 ] || { takes=${BATCH_LONG[$prev]}; i=$((i + 1)); } ;;
+        *) return 3 ;;
+      esac
+      i=$((i + 1))
+    done
+    if [ $i -gt $n ]; then meta=$takes prev=
+    else case $cur in --*=*) meta=${cur%%=*} prev=$meta= ;; -*) meta= prev= ;; *) return 3 ;; esac; fi
+    if [ -n "$meta" ]; then
+      meta=$(conf "submit.values.${meta#--}")
+      [ -n "$meta" ] || return 3
+      "$SLURMCTL_SELF" list "$meta" 2>/dev/null | cut -f1 | sed "s|^|$prev|" | complete_filter "$cur"
+      return 0
+    fi
+    { for prev in "${!BATCH_TAKES[@]}"; do
+        case $prev in --*) if [ "${BATCH_TAKES[$prev]}" = 1 ]; then echo "$prev="; else echo "$prev"; fi ;; esac
+      done; echo --dry-run; } | sort | complete_filter "$cur"
+    return 0
+  fi
   if [ $n -gt $i ]; then
     prev=${w[n - 1]}
     takes=$(spec_options "$key" | awk -F'\t' -v p="$prev" '$1 == p { print $3 }')
@@ -416,12 +442,20 @@ main() {
   load_config
   case $verb in
     complete) [ "${1-}" != -- ] || shift; complete_words "$@"; exit ;;
+    help) help; exit 0 ;;
+    # older callers: a bare update refreshed recorded states, which are now read live; throttle [-j] ID N
+    update) [ $# -gt 0 ] || exit 0 ;;
+    throttle)
+      local -a pos=()
+      local id=${JOB_ARGS[0]-}
+      while [ $# -gt 0 ]; do case $1 in -j | --job) id=${2-}; shift ;; *) pos+=("$1") ;; esac; shift; done
+      [ -n "$id" ] || [ ${#pos[@]} -ne 2 ] || { id=${pos[0]}; pos=("${pos[1]}"); }
+      [ -n "$id" ] && [ ${#pos[@]} -eq 1 ] || usage_error "throttle: use: slurmctl update job ID ArrayTaskThrottle=N"
+      JOB_ARGS=()
+      set -- job "$id" "ArrayTaskThrottle=${pos[0]}"
+      verb=update ;;
   esac
   key=$(command_key "$verb" "${1-}")
-  # transition: commands not ported yet run in the older dispatcher
-  if { [ -z "$key" ] || ! declare -F "cmd_${key// /_}" >/dev/null; } && [ -f "$SLURMCTL_HOME/libexec/slurmctl/$verb.sh" ]; then
-    exec "$SLURMCTL_HOME/libexec/legacy" ${JOB_ARGS[@]+-j "${JOB_ARGS[0]}"} "$verb" "$@"
-  fi
   if [ -z "$key" ]; then
     a=$(awk -F'\t' -v v="$verb" '$1 == "cmd" && $2 ~ ("^" v " ") { split($2, c, " "); printf "%s%s", s, c[2]; s = ", " }' "$SPEC")
     [ -z "$a" ] || usage_error "$verb: give a kind: $a"

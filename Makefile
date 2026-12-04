@@ -1,7 +1,6 @@
 PREFIX ?= $(HOME)/.local
 SHARE = $(PREFIX)/share/slurmctl
 LIB = $(wildcard lib/*.sh) lib/spec.tsv lib/defaults.toml
-LEGACY = $(wildcard libexec/legacy libexec/slurmctl/*.sh lib/common.sh lib/squeue.sh lib/scontrol.sh lib/sacct.sh lib/sreport.sh lib/graphic.sh lib/gpu_monitor.sh)
 
 .PHONY: install uninstall man readme test
 
@@ -9,8 +8,9 @@ install: man/slurmctl.1
 	mkdir -p $(SHARE)/lib $(PREFIX)/bin $(PREFIX)/share/man/man1 $(PREFIX)/share/bash-completion/completions \
 	  $(PREFIX)/share/fish/vendor_completions.d $(PREFIX)/share/zsh/site-functions
 	install -m 755 slurmctl $(SHARE)/slurmctl
+	rm -rf $(SHARE)/lib $(SHARE)/libexec
+	mkdir -p $(SHARE)/lib
 	install -m 644 $(LIB) $(SHARE)/lib/
-	$(if $(LEGACY),tar cf - $(LEGACY) | tar xf - -C $(SHARE))
 	git describe --always --dirty > $(SHARE)/VERSION
 	ln -sf $(SHARE)/slurmctl $(PREFIX)/bin/slurmctl
 	install -m 644 man/slurmctl.1 $(PREFIX)/share/man/man1/slurmctl.1

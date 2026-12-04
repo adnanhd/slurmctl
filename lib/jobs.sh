@@ -391,3 +391,110 @@ cmd_list_tasks() {
   parse_args "list tasks" "$@"
   jobs_table tasks | output ID STATE START ELAPSED NODES REASON EXIT
 }
+
+# job_settings ID: KEY TAB VALUE for each setting `scontrol show job -o` shows for a job, its first record for an array
+job_settings() {
+  scontrol show job -o "$1" </dev/null 2>/dev/null | head -1 | awk -v OFS='\t' '
+    { n = split($0, t, " ")
+      for (i = 1; i <= n; i++)
+        if (match(t[i], /^[A-Za-z][A-Za-z0-9_\/:]*=/)) { k[++m] = substr(t[i], 1, RLENGTH - 1); v[m] = substr(t[i], RLENGTH + 1) }
+        else if (m) v[m] = v[m] " " t[i]
+      for (i = 1; i <= m; i++) { gsub(/\\/, "\\\\", v[i]); print k[i], v[i] } }'
+}
+
+# project_jobs: the ids of the user's queued jobs recorded from this project or with their working folder in it
+project_jobs() {
+  local root
+  root=$(project_root)
+  { jobs_records | sed 's/^/R\t/'; squeue -u "$USER" -h -o "%F$TAB%Z" | sed 's/^/Q\t/'; } |
+    awk -F'\t' -v root="$root" '$1 == "R" { proj[$2] = $5; next }
+      (proj[$2] == root || $3 == root || index($3, root "/") == 1) && !seen[$2]++ { print $2 }' | sort -n
+}
+
+cmd_list_settings() {
+  parse_args "list settings" "$@"
+  local id
+  [ ${#ARGS[@]} -gt 0 ] || mapfile -t ARGS < <(project_jobs)
+  for id in ${ARGS[@]+"${ARGS[@]}"}; do
+    valid_id "$id" || usage_error "list settings: not a job id: $id"
+    job_settings "$id" | sed "s/^/$id\t/"
+  done | output ID KEY VALUE
+}
+
+# same_value KEY A B: whether two values of a job setting mean the same, times in minutes and memory in megabytes
+same_value() {
+  awk -v k="$1" -v a="$2" -v b="$3" '
+    function mins(s,   d, p, n) {
+      if (s !~ /^[0-9]+(-[0-9]+)?(:[0-9]+){0,2}$/) return s
+      d = 0; if (s ~ /-/) { d = substr(s, 1, index(s, "-") - 1); s = substr(s, index(s, "-") + 1); n = split(s, p, ":")
+        return d * 1440 + p[1] * 60 + (n > 1 ? p[2] : 0) + (n > 2 ? p[3] / 60 : 0) }
+      n = split(s, p, ":"); return n == 3 ? p[1] * 60 + p[2] + p[3] / 60 : n == 2 ? p[1] + p[2] / 60 : p[1] + 0
+    }
+    function mb(s,   u) { u = toupper(substr(s, length(s))); if (s !~ /^[0-9.]+[KMGT]?$/) return s
+      return u == "K" ? s / 1024 : u == "G" ? s * 1024 : u == "T" ? s * 1048576 : s + 0 }
+    BEGIN { if (k ~ /^Time(Limit|Min)$/) { a = mins(a); b = mins(b) } else if (k ~ /^MinMemory/) { a = mb(a); b = mb(b) }
+            exit !(a == b) }'
+}
+
+# update_one ID KEY=VALUE...: change the settings of one job that differ from what it has, and print each changed one
+update_one() {
+  local id=$1 kv k v out bad=0
+  local -a change=() applied=()
+  local -A now=()
+  shift
+  while IFS=$'\t' read -r k v; do [[ $v != *\\* ]] || v=$(tsv_unesc "$v"); now[$k]=$v; done < <(job_settings "$id")
+  [ ${#now[@]} -gt 0 ] || { say "$id: scontrol shows no such job"; return 1; }
+  for kv; do same_value "${kv%%=*}" "${now[${kv%%=*}]-}" "${kv#*=}" || change+=("$kv"); done
+  [ ${#change[@]} -gt 0 ] || return 0
+  if [ "$DRY" = 1 ]; then applied=("${change[@]}")
+  elif out=$(scontrol update "JobId=$id" "${change[@]}" </dev/null 2>&1); then applied=("${change[@]}")
+  else
+    # scontrol can fail on one key, as on a time limit the QOS refuses for running tasks, and still apply the others
+    now=()
+    while IFS=$'\t' read -r k v; do [[ $v != *\\* ]] || v=$(tsv_unesc "$v"); now[$k]=$v; done < <(job_settings "$id")
+    for kv in "${change[@]}"; do
+      if same_value "${kv%%=*}" "${now[${kv%%=*}]-}" "${kv#*=}"; then applied+=("$kv"); else bad=1; fi
+    done
+    say "$id: scontrol: ${out:-failed}"
+  fi
+  for kv in ${applied[@]+"${applied[@]}"}; do record "$id" "${kv%%=*}" "${kv#*=}"; done
+  return $bad
+}
+
+cmd_update_job() {
+  parse_args "update job" "$@"
+  local a id k v rc=0 keys
+  local -a ids=() pairs=()
+  keys=",$(conf update.keys),"
+  if [ ${#ARGS[@]} -gt 0 ]; then
+    for a in "${ARGS[@]}"; do
+      if [[ $a == *=* ]]; then
+        [[ $keys == *",${a%%=*},"* ]] || usage_error "update job: ${a%%=*} is not in update.keys"
+        pairs+=("$a")
+      else
+        valid_id "$a" || usage_error "update job: not a job id: $a"
+        ids+=("$a")
+      fi
+    done
+    [ ${#ids[@]} -gt 0 ] && [ ${#pairs[@]} -gt 0 ] || usage_error "update job: give ID... KEY=VALUE..."
+    for id in "${ids[@]}"; do update_one "$id" "${pairs[@]}" || rc=1; done
+    return $rc
+  fi
+  [ ! -t 0 ] || return 0
+  # ID KEY VALUE records, as list settings prints them; keys outside update.keys are skipped
+  local last=
+  pairs=()
+  while IFS=$'\t' read -r id k v; do
+    [ -n "$id" ] || continue
+    valid_id "$id" || usage_error "update job: not a job id: $id"
+    [[ $v != *\\* ]] || v=$(tsv_unesc "$v")
+    if [ "$id" != "$last" ] && [ -n "$last" ]; then
+      [ ${#pairs[@]} -eq 0 ] || update_one "$last" "${pairs[@]}" || rc=1
+      pairs=()
+    fi
+    last=$id
+    [[ $keys != *",$k,"* ]] || pairs+=("$k=$v")
+  done
+  [ -z "$last" ] || [ ${#pairs[@]} -eq 0 ] || update_one "$last" "${pairs[@]}" || rc=1
+  return $rc
+}

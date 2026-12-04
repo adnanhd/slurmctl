@@ -94,8 +94,12 @@ code.
 .B list settings
 id, key, value: every \fIKEY\fR=\fIVALUE\fR of \fBscontrol show job\fR.
 .B update job
-reads these records, skips keys outside \fBupdate.keys\fR and values that equal the job's, and prints the
-records it changed.
+takes \fIID\fR... \fIKEY\fR=\fIVALUE\fR... as arguments, or reads these records; it skips keys outside
+\fBupdate.keys\fR in records and refuses them in arguments, leaves out values that mean what the job has (a
+time limit in minutes or as \fBscontrol\fR shows it, memory with or without a unit), and prints the records it
+changed.
+When \fBscontrol update\fR fails, it reads the job again and prints the settings that took effect; it fails when
+one did not.
 .TP
 .B list usage
 id (\fIJOB\fR or \fIJOB\fR_\fITASK\fR), state, elapsed time, CPUs, CPU use (the share of the CPUs' time the job
