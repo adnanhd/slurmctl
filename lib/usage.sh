@@ -22,7 +22,7 @@ gpu_series() {
 
 cmd_list_usage() {
   parse_args "list usage" "$@"
-  local root acct running a since job
+  local root acct running a since job rows
   local -a q=(sacct -n -P "--delimiter=$TAB" -o JobID,JobIDRaw,State,ElapsedRaw,AllocCPUS,NNodes,TotalCPU,ReqMem,MaxRSS,AveRSS,TRESUsageInTot,TRESUsageOutTot,TRESUsageInAve,TRESUsageInMax,AllocTRES,WorkDir)
   root=$(project_root)
   if [ ${#ARGS[@]} -gt 0 ]; then
@@ -44,7 +44,7 @@ cmd_list_usage() {
   [ -n "$acct" ] || return 0
   # KEY RAW NODES GPUS of each running allocation
   running=$(awk -F'\t' '$1 !~ /\./ && $3 == "RUNNING" { g = 0; n = split($15, t, ","); for (i = 1; i <= n; i++) if (t[i] ~ /^gres\/gpu=/) g = substr(t[i], 10); print $1 "\t" $2 "\t" $6 "\t" g }' <<<"$acct")
-  {
+  rows=$({
     sed 's/^/A\t/' <<<"$acct"
     if [ -n "$running" ]; then
       sed 's/^/M\t/' <<<"$running"
@@ -109,6 +109,7 @@ cmd_list_usage() {
           num(rd[k]), num(wr[k]), (hasnet[k] ? num(net[k]) : "-"), gpus[k], (guse >= 0 ? sprintf("%.2f", guse) : "-"),
           num(gmem), (f == "" ? "-" : substr(f, 2))
       }
-    }' | sort -s -t "$TAB" -k1,1V |
-    output ID STATE ELAPSED CPUS CPU_USE MEM_REQ MEM_MAX MEM_AVE READ WRITE NET GPUS GPU_USE GPU_MEM FLAGS
+    }' | sort -s -t "$TAB" -k1,1V)
+  printf '%s' "${rows:+$rows$'\n'}" | output ID STATE ELAPSED CPUS CPU_USE MEM_REQ MEM_MAX MEM_AVE READ WRITE NET GPUS GPU_USE GPU_MEM FLAGS
+  missing_ids "list usage" "$rows"
 }

@@ -71,12 +71,12 @@ check "an unambiguous prefix of a long option is that option" has "$(last sbatch
 "$S" submit -D /tmp --input in.txt run.slurm -- -x y >/dev/null
 check "-- after the script passes the rest to the script" has "$(last sbatch)" "--chdir=/tmp --input=in.txt run.slurm -x y"
 
-before=$(tree_sum "$XDG_STATE_HOME"; wc -l <"$STUB_LOG")
+before=$(tree_sum "$XDG_STATE_HOME"; grep -c '^sbatch' "$STUB_LOG")
 dry=$("$S" submit --dry-run -p gpu run.slurm)
 check "submit --dry-run prints the batch command" has "$dry" "sbatch --parsable --output="
 dry2=$("$S" -n submit -p gpu run.slurm)
 same "the global -n is the same dry run" "$dry" "$dry2"
-same "a dry run submits and records nothing" "$before" "$(tree_sum "$XDG_STATE_HOME"; wc -l <"$STUB_LOG")"
+same "a dry run submits and records nothing" "$before" "$(tree_sum "$XDG_STATE_HOME"; grep -c '^sbatch' "$STUB_LOG")"
 "$S" submit nosuch.slurm 2>/dev/null && rc=0 || rc=$?
 check "a missing script is an error" test "$rc" = 1
 "$S" submit -p gpu -- 2>/dev/null && rc=0 || rc=$?
@@ -108,6 +108,12 @@ check "40 random word lists survive shq and eval" test "$bad" = 0
 printf '%s\n' "4242_2	RUNNING	gpu	sweep	${today}T10:00:00	${today}T10:05:00	1:00	node1	None	-	$work	$work/run.slurm" \
   "4242_3	PENDING	gpu	sweep	${today}T10:00:00	${today}T12:00:00	0:00		Priority	-	$work	$work/run.slurm" \
   "5000_N/A	PENDING	cpu	other	${today}T09:00:00	N/A	0:00		Resources	-	/elsewhere	/elsewhere/x.sh" >"$STUBS/squeue.out"
+cat >"$SANDBOX/bin/squeue" <<'EOF'
+#!/usr/bin/env bash
+{ printf 'squeue'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
+case " $* " in *" %i %F "*) printf '%s\n' '4242_2 4242' '4242_3 4242' '5000 5000' '1001 1001' '1002_3 1002' ;; *) cat "$STUBS/squeue.out" ;; esac
+EOF
+chmod +x "$SANDBOX/bin/squeue"
 printf '%s\n' "4242_0	COMPLETED	gpu	sweep	${today}T10:00:00	${today}T10:01:00	00:04:00	node2	None	0:0	$work	sbatch run.slurm" \
   "4242_1	FAILED	gpu	sweep	${today}T10:00:00	${today}T10:01:00	00:02:00	node3	None	1:0	$work	sbatch run.slurm" \
   "4242_2	RUNNING	gpu	sweep	${today}T10:00:00	${today}T10:05:00	00:01:00	node1	None	0:0	$work	sbatch run.slurm" \

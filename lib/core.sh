@@ -10,7 +10,7 @@ JOBS=$STATE_DIR/.jobs.tsv
 JOBS_HEADER=$'id\tcluster\tsubmitted\tproject\tworkdir\tcommit\tbranch\tremote\tout\terr\targv'
 TAB=$'\t'
 DRY=0
-declare -A CONF=() ORIGIN=() OPT=()
+declare -A CONF=() ORIGIN=() DEF=() OPT=()
 ARGS=()
 CACHED=
 
@@ -42,9 +42,122 @@ load_config() {
     text=$(toml_read "$f") || exit 2
     while IFS=$'\t' read -r k v; do
       [ -n "$k" ] || continue
+      [ "$f" != "$DEFAULTS" ] || DEF[$k]=$v
       CONF[$k]=$v ORIGIN[$k]=$f
     done <<<"$text"
   done
+  for k in "${!CONF[@]}"; do [ "${ORIGIN[$k]}" = "$DEFAULTS" ] || check_setting "$k"; done
+}
+
+# check_setting KEY: exit 2 unless a setting of the user is one of the defaults, a number where the default is one,
+# or a key of submit.values (an option of the batch command, once submit has cached them) or of update.values (a
+# key of update.keys) whose value is a list kind
+check_setting() {
+  local k=$1 v=${CONF[$1]} at="${ORIGIN[$1]}: $1" opt
+  case $k in
+    submit.values.* | update.values.*)
+      opt=${k#*.values.}
+      if [[ $k == update.* ]]; then
+        conf_list update.keys | grep -qxF -- "$opt" || usage_error "$at: $opt is not in update.keys$(conf_list update.keys | nearest "$opt")"
+      elif [ -s "$CACHE_DIR/options.tsv" ]; then
+        cached options | sed -n 's/^--//p' | grep -qxF -- "$opt" ||
+          usage_error "$at: the batch command has no --$opt$(cached options | sed -n 's/^--//p' | nearest "$opt")"
+      fi
+      list_kinds | grep -qxF -- "$v" || usage_error "$at: no list $v$(list_kinds | nearest "$v")" ;;
+    *)
+      [ -n "${DEF[$k]+set}" ] || usage_error "$at: no such setting$(printf '%s\n' "${!DEF[@]}" | nearest "$k")"
+      [[ ! ${DEF[$k]} =~ ^[0-9.]+$ ]] || [[ $v =~ ^([0-9]+(\.[0-9]*)?)?$ ]] || usage_error "$at: not a number: $v" ;;
+  esac
+}
+
+list_kinds() { awk -F'\t' '$1 == "cmd" && $2 ~ /^list / { print substr($2, 6) }' "$SPEC"; }
+
+# closest WORD: the line on stdin nearest to WORD in edit distance, case aside
+closest() {
+  awk -v w="$1" '
+    function lev(a, b,   la, lb, i, j, d, x, y) {
+      a = tolower(a); b = tolower(b); la = length(a); lb = length(b)
+      for (j = 0; j <= lb; j++) d[0, j] = j
+      for (i = 1; i <= la; i++) {
+        d[i, 0] = i
+        for (j = 1; j <= lb; j++) {
+          x = d[i - 1, j - 1] + (substr(a, i, 1) != substr(b, j, 1))
+          y = d[i - 1, j] + 1; if (y < x) x = y
+          y = d[i, j - 1] + 1; if (y < x) x = y
+          d[i, j] = x
+        }
+      }
+      return d[la, lb]
+    }
+    NF { s = lev(w, $0); if (best == "" || s < bs) { best = $0; bs = s } }
+    END { if (best != "") print best }'
+}
+
+# nearest WORD: "; did you mean X?" for X the line on stdin closest to WORD, nothing without lines
+nearest() { local c; c=$(closest "$1"); [ -z "$c" ] || printf '; did you mean %s?' "$c"; }
+
+# known KIND VALUE: whether VALUE is the id of a record the last `list KIND` printed; on the first miss the list runs
+# again, and a list that prints nothing knows every value
+declare -A REFRESHED=()
+known() {
+  local ids
+  ids=$(cached "$1")
+  grep -qxF -- "$2" <<<"$ids" && return 0
+  if [ -z "${REFRESHED[$1]-}" ]; then
+    REFRESHED[$1]=1
+    "$SLURMCTL_SELF" list "$1" </dev/null >/dev/null 2>&1 || true
+    ids=$(cached "$1")
+  fi
+  [ -z "$ids" ] || grep -qxF -- "$2" <<<"$ids"
+}
+
+# check_states WHAT STATES: exit 2 unless each comma-separated name is a state group of the jobs settings or one of
+# their states, case aside, naming the closest
+check_states() {
+  local s k vocab
+  vocab=$(for k in "${!CONF[@]}"; do
+      [[ $k != jobs.* || ! ${CONF[$k]} =~ ^[A-Z_,]+$ ]] || { echo "${k#jobs.}"; tr ',' '\n' <<<"${CONF[$k]}"; }
+    done | sort -u)
+  for s in ${2//,/ }; do grep -qixF -- "$s" <<<"$vocab" || usage_error "$1: no state $s$(nearest "$s" <<<"$vocab")"; done
+}
+
+# missing_ids WHAT ROWS: status 1 after an error for each id of ARGS that no row of ROWS is, or is a task or the job of
+# it, naming the closest id
+missing_ids() {
+  local a rc=0
+  for a in ${ARGS[@]+"${ARGS[@]}"}; do
+    awk -F'\t' -v a="$a" -v j="${a%%_*}" '$1 == a || $1 == j || index($1, a "_") == 1 { f = 1; exit } END { exit !f }' <<<"$2" ||
+      { say "$1: no job $a$({ cut -f1 <<<"$2"; cached jobs; } | sort -u | nearest "$a")"; rc=1; }
+  done
+  return $rc
+}
+
+# check_known WHAT KIND VALUE: exit 2 unless VALUE is a record of list KIND, naming the closest one
+check_known() { known "$2" "$3" || usage_error "$1: no $3 in list $2$(cached "$2" | nearest "$3")"; }
+
+# hosts LIST: the names of a Slurm host list such as a[1-3,05],b, one per line
+hosts() {
+  awk -v s="$1" 'BEGIN {
+    while (s != "") {
+      if (match(s, /^[^,[]*\[[^]]*\][^,]*/)) { item = substr(s, 1, RLENGTH); s = substr(s, RLENGTH + 2) }
+      else { item = s; sub(/,.*/, "", item); s = index(s, ",") ? substr(s, index(s, ",") + 1) : "" }
+      if (item == "") continue
+      if (!match(item, /\[[^]]*\]/)) { print item; continue }
+      pre = substr(item, 1, RSTART - 1); post = substr(item, RSTART + RLENGTH); n = split(substr(item, RSTART + 1, RLENGTH - 2), r, ",")
+      for (i = 1; i <= n; i++)
+        if (split(r[i], b, "-") == 2) for (x = b[1] + 0; x <= b[2] + 0; x++) print pre sprintf("%0" length(b[1]) "d", x) post
+        else print pre r[i] post
+    }
+  }'
+}
+
+# check_values WHAT KIND VALUES: check_known for each value of a comma-separated list, or of a host list for nodes;
+# empty and null values, and a node list that names a file, pass
+check_values() {
+  local v
+  case $3 in "" | "(null)" | None | */*) return 0 ;; esac
+  if [ "$2" = nodes ]; then hosts "$3"; else tr ',' '\n' <<<"$3"; fi |
+    while IFS= read -r v; do check_known "$1" "$2" "$v"; done || exit 2
 }
 
 conf() { printf '%s' "${CONF[$1]-}"; }
@@ -196,10 +309,10 @@ parse_args() {
       --) shift; ARGS+=("$@"); break ;;
       --*=*)
         sp=${1%%=*}
-        [ "${values[$sp]-}" = 1 ] || usage_error "$cmd: unknown option $1"
+        [ "${values[$sp]-}" = 1 ] || usage_error "$cmd: unknown option $sp$(printf '%s\n' "${!names[@]}" | nearest "$sp")"
         OPT[${names[$sp]}]=${1#*=} ;;
       -?*)
-        [ -n "${names[$1]-}" ] || usage_error "$cmd: unknown option $1"
+        [ -n "${names[$1]-}" ] || usage_error "$cmd: unknown option $1$(printf '%s\n' "${!names[@]}" | nearest "$1")"
         if [ "${values[$1]}" = 1 ]; then
           [ $# -ge 2 ] || usage_error "$cmd: $1 needs a value"
           OPT[${names[$1]}]=$2
@@ -374,8 +487,8 @@ complete_words() {
     "remove leftovers") cached leftovers | complete_filter "$cur" ;;
     "list logs" | "pack logs") complete_values LOG "$cur" ;;
     cat) { complete_values ID "$cur"; complete_values LOG "$cur"; } ;;
-    "update job")
-      if [ $n -le $i ]; then complete_values ID "$cur"; else complete_keys "$cur"; fi ;;
+    update)
+      if [[ $cur == *=* || " ${w[*]:i:n-i} " == *=* ]]; then complete_keys "$cur"; else { complete_values ID "$cur"; complete_keys "$cur"; }; fi ;;
     "list jobs" | "list tasks" | "list settings" | "list usage" | cancel | resubmit) complete_values ID "$cur" ;;
   esac
 }
@@ -400,7 +513,7 @@ complete_values() {
   esac | complete_filter "$2"
 }
 
-# complete_keys WORD: KEY= for each key update job changes, or KEY=VALUE once the key is typed
+# complete_keys WORD: KEY= for each key update changes, or KEY=VALUE once the key is typed
 complete_keys() {
   local k=${1%%=*} source
   if [[ $1 != *=* ]]; then
@@ -425,7 +538,7 @@ cmd_list_config() {
 }
 
 # Old command names and the commands that replaced them, for the error a caller of an old name gets.
-REPLACED="history:list jobs|status:list jobs ID, list usage ID|util:list usage ID|nodes:list nodes|info:list nodes|jobs:list jobs|usage:list allocation|tail:cat ID|head:cat ID|less:cat ID|watch:cat -f ID|errors:cat ID.err|clean:list leftovers|clear:list leftovers|pop:list jobs|health:list config|throttle:update job ID ArrayTaskThrottle=N"
+REPLACED="history:list jobs|status:list jobs ID, list usage ID|util:list usage ID|nodes:list nodes|info:list nodes|jobs:list jobs|usage:list allocation|tail:cat ID|head:cat ID|less:cat ID|watch:cat -f ID|errors:cat ID.err|clean:list leftovers|clear:list leftovers|pop:list jobs|health:list config|throttle:update ID ArrayTaskThrottle=N"
 
 # command_key VERB [KIND]: the spec's name of the command, VERB KIND or VERB; nothing when there is none
 command_key() {
@@ -443,7 +556,7 @@ main() {
       -V | --version) version; exit 0 ;;
       -n | --dry-run) DRY=1 ;;
       -C) [ $# -ge 2 ] || usage_error "-C needs a folder"; cd "$2" || usage_error "-C $2: no such folder"; shift ;;
-      -*) usage_error "unknown option $1" ;;
+      -*) usage_error "unknown option $1$(printf '%s\n' -h --help -V --version -n --dry-run -C | nearest "$1")" ;;
       *) break ;;
     esac
     shift
@@ -461,10 +574,13 @@ main() {
   key=$(command_key "$verb" "${1-}")
   if [ -z "$key" ]; then
     a=$(awk -F'\t' -v v="$verb" '$1 == "cmd" && $2 ~ ("^" v " ") { split($2, c, " "); printf "%s%s", s, c[2]; s = ", " }' "$SPEC")
-    [ -z "$a" ] || usage_error "$verb: give a kind: $a"
+    if [ -n "$a" ]; then
+      case ${1-} in "" | -*) usage_error "$verb: give a kind: $a" ;; esac
+      usage_error "$verb: no kind $1$(tr -d ' ' <<<"$a" | tr ',' '\n' | nearest "$1")"
+    fi
     a=$(tr '|' '\n' <<<"$REPLACED" | awk -F: -v v="$verb" '$1 == v { print $2 }')
     [ -z "$a" ] || usage_error "$verb: no such command; use: slurmctl $a"
-    usage_error "$verb: no such command; see slurmctl --help"
+    usage_error "$verb: no such command$(awk -F'\t' '$1 == "cmd" { split($2, c, " "); print c[1] }' "$SPEC" | sort -u | nearest "$verb")"
   fi
   [ "$key" = "$verb" ] || shift
   case $key in "list "*) CACHED=${key#list } ;; esac

@@ -33,10 +33,18 @@ log_filter() {
 
 cmd_list_logs() {
   parse_args "list logs" "$@"
-  local L
+  local L rows a rc=0
   L=$(logs_dir)
-  { plain_logs "$L"; [ -n "${OPT[plain]-}" ] || packed_logs "$L"; } | log_filter ${ARGS[@]+"${ARGS[@]}"} |
-    output NAME KIND SIZE MODIFIED PATH
+  rows=$({ plain_logs "$L"; [ -n "${OPT[plain]-}" ] || packed_logs "$L"; } | log_filter ${ARGS[@]+"${ARGS[@]}"})
+  printf '%s' "${rows:+$rows$'\n'}" | output NAME KIND SIZE MODIFIED PATH
+  # an id without logs is an error; one whose logs --plain leaves out is not
+  for a in ${ARGS[@]+"${ARGS[@]}"}; do
+    log_filter "$a" <<<"$rows" | grep -q . && continue
+    [ -z "${OPT[plain]-}" ] || ! packed_logs "$L" | log_filter "$a" | grep -q . || continue
+    say "list logs: no logs of $a$({ cached jobs; cached logs; } | sort -u | nearest "$a")"
+    rc=1
+  done
+  return $rc
 }
 
 # expand_pattern PATTERN JOB TASK: an output file pattern of the batch command with the job's values, others as *
@@ -99,7 +107,7 @@ cmd_cat() {
   while IFS= read -r id <&3; do
     n=${#files[@]}
     mapfile -t -O "$n" files < <(job_logs "$id" </dev/null)
-    [ "${#files[@]}" -gt "$n" ] || { say "$id: no logs"; rc=1; }
+    [ "${#files[@]}" -gt "$n" ] || { say "cat: no logs of $id$({ cached jobs; cached logs; } | sort -u | nearest "$id")"; rc=1; }
   done 3< <(input_ids)
   [ "${#files[@]}" -gt 0 ] || return $rc
   if [ -n "${OPT[follow]-}" ]; then
@@ -115,12 +123,19 @@ cmd_cat() {
 
 cmd_pack_logs() {
   parse_args "pack logs" "$@"
-  local L
-  local -a ids
+  local L id plain rc=0
+  local -a ids keep=()
   L=$(logs_dir)
-  mapfile -t ids < <(input_ids | sed 's/[._].*//' | grep -E '^[0-9]+$' | sort -un)
+  mapfile -t ids < <(input_ids | sed 's/[._].*//' | sort -un)
   [ "${#ids[@]}" -gt 0 ] || return 0
-  if [ -n "${SLURM_JOB_ID-}" ]; then pack_run "$L" "${ids[@]}"; else pack_submit "$L" "${ids[@]}"; fi
+  if [ -n "${SLURM_JOB_ID-}" ]; then pack_run "$L" "${ids[@]}"; return; fi
+  # an id without plain logs is an error, and the others are packed
+  plain=$(plain_logs "$L" | cut -f1 | sed 's/[._].*//' | sort -u)
+  for id in "${ids[@]}"; do
+    if grep -qxF -- "$id" <<<"$plain"; then keep+=("$id"); else say "pack logs: no plain logs of $id$(nearest "$id" <<<"$plain")"; rc=1; fi
+  done
+  [ ${#keep[@]} -eq 0 ] || pack_submit "$L" "${keep[@]}" || rc=1
+  return $rc
 }
 
 # pack_submit DIR ID...: submit the packer as a job that runs pack logs ID...; one such job runs at a time
@@ -244,7 +259,7 @@ cmd_remove_leftovers() {
   while IFS=$'\t' read -r p kind _; do known[$p]=$kind; done < <(leftovers)
   while IFS= read -r p; do
     kind=${known[$p]-}
-    if [ -z "$kind" ]; then say "not a leftover: $p"; rc=1; continue; fi
+    if [ -z "$kind" ]; then say "remove leftovers: not a leftover: $p$(printf '%s\n' "${!known[@]}" | nearest "$p")"; rc=1; continue; fi
     if [ "$kind" = history ] && history_records "$p" | cut -f1,2 | grep -vxFf <(jobs_records | cut -f1,2) | grep -q .; then
       say "$p: holds jobs the record file lacks; add them first: slurmctl list history | slurmctl add jobs"
       rc=1

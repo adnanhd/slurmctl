@@ -22,11 +22,11 @@ Backslash, tab, newline, carriage return and other control bytes in a field are 
 \fB\e\e\fR, \fB\et\fR, \fB\en\fR, \fB\er\fR and \fB\ex\fINN\fR.
 Messages go to standard error.
 .PP
-A write command (\fBcancel\fR, \fBresubmit\fR, \fBupdate job\fR, \fBadd jobs\fR, \fBpack logs\fR,
+A write command (\fBcancel\fR, \fBresubmit\fR, \fBupdate\fR, \fBadd jobs\fR, \fBpack logs\fR,
 \fBremove leftovers\fR) acts on the ids given as arguments, or, given none, on the first field of each record
 on standard input; with neither it does nothing.
 It prints the records it acted on: \fBcancel\fR the ids it passed to \fBscancel\fR, \fBresubmit\fR the new job
-ids, \fBupdate job\fR the settings it changed, \fBadd jobs\fR the records it added, \fBpack logs\fR each log and
+ids, \fBupdate\fR the settings it changed, \fBadd jobs\fR the records it added, \fBpack logs\fR each log and
 its image, \fBremove leftovers\fR each path and its kind.
 With \fB\-n\fR it prints what it would do and changes nothing.
 .PP
@@ -39,11 +39,21 @@ Times in records are \fIYYYY\-MM\-DD HH:MM\fR in local time.
 The project of a command is the git top level of the current folder, or the current folder outside a
 repository; \fB\-C\fR \fIDIR\fR runs the command in \fIDIR\fR.
 .PP
-Each \fBlist\fR \fIKIND\fR keeps the records it printed in the cache folder as \fIKIND\fR.tsv, and \fBsubmit\fR
-keeps the options of \fBsbatch \-\-help\fR there as options.tsv.
+Each \fBlist\fR \fIKIND\fR keeps the records it printed in the cache folder as \fIKIND\fR.tsv, \fBlist nodes\fR
+only when it lists every node, and \fBsubmit\fR keeps the options of \fBsbatch \-\-help\fR there as options.tsv.
 Tab completion reads only these files and runs no Slurm command: it offers the ids of the last \fBlist jobs\fR,
 the partitions, nodes, QOS and accounts of the last lists of those kinds, and nothing that no list has printed
 yet.
+.PP
+A typo is an error that names the input and the closest valid spelling.
+A setting of the user that the defaults lack, an unknown command, kind or option, a value of \fB\-\-state\fR or
+\fB\-\-partition\fR that does not exist, a partition, QOS, account or node in the options of \fBsubmit\fR or a
+value of \fBupdate\fR that the lists of those kinds lack (see \fBsubmit.values\fR and \fBupdate.values\fR), and a
+\fIKEY\fR of \fBupdate\fR outside \fBupdate.keys\fR exit with status 2 before anything is done.
+The lists are read from the cache; a value the cache lacks runs the list once more before it counts as wrong.
+An id or name argument that matches nothing (a job the queue, accounting or the record file lacks, a node, an
+account, a log, a leftover) exits with status 1 while the other arguments still act; a filter that leaves
+nothing is an empty answer.
 .SS Submitting
 .B submit
 passes every option to
@@ -54,7 +64,7 @@ Given \fB\-\-\fR before any script, it submits \fICMD\fR [\fIARG\fR...] as the w
 .BR sh .
 Given neither, it reads command lines for \fBsh\fR on standard input: one line is a job that runs it, several
 lines are one array, \fB\-\-array=0\-\fR\fIN\-1\fR, whose task \fII\fR runs line \fII\fR+1; the job is named
-after the first command, and \fBupdate job\fR \fIID\fR \fBArrayTaskThrottle=\fR\fIN\fR limits the tasks that run
+after the first command, and \fBupdate\fR \fIID\fR \fBArrayTaskThrottle=\fR\fIN\fR limits the tasks that run
 at once.
 Without a script, \fB\-\-\fR or lines it submits nothing.
 Its own options are \fB\-\-dry\-run\fR, which prints the sbatch command and submits nothing, and the
@@ -104,11 +114,11 @@ code.
 .TP
 .B list settings
 id, key, value: every \fIKEY\fR=\fIVALUE\fR of \fBscontrol show job\fR.
-.B update job
-takes \fIID\fR... \fIKEY\fR=\fIVALUE\fR... as arguments, or reads these records; it skips keys outside
-\fBupdate.keys\fR in records and refuses them in arguments, leaves out values that mean what the job has (a
-time limit in minutes or as \fBscontrol\fR shows it, memory with or without a unit), and prints the records it
-changed.
+.B update
+takes \fIID\fR... \fIKEY\fR=\fIVALUE\fR... as arguments, or reads these records; a key matches
+\fBupdate.keys\fR case aside, a key outside it is an error, except in records a key that \fBlist settings\fR
+shows, which it skips; it leaves out values that mean what the job has (a time limit in minutes or as
+\fBscontrol\fR shows it, memory with or without a unit), and prints the records it changed.
 When \fBscontrol update\fR fails, it reads the job again and prints the settings that took effect; it fails when
 one did not.
 .TP
@@ -190,10 +200,11 @@ key, value, origin.
 Success, also when there was nothing to do.
 .TP
 .B 1
-A Slurm command failed, an id or file was not found, or a write did not take effect for every input.
+A Slurm command failed, an id, name or file matched nothing, or a write did not take effect for every input.
 .TP
 .B 2
-A usage error: an unknown command or option, or a missing value.
+A usage error: an unknown command, kind, option, setting or key, a value that does not exist, or a missing
+value.
 .SH ENVIRONMENT
 .TP
 .B SLURMCTL_CONFIG_DIR\fR, \fBSLURMCTL_DATA_DIR\fR, \fBSLURMCTL_STATE_DIR\fR, \fBSLURMCTL_CACHE_DIR
@@ -237,7 +248,7 @@ Show what resubmitting the failed jobs of the project would submit.
 .B slurmctl list tasks \-\-state pending 1234 | slurmctl cancel
 Cancel the pending tasks of array job 1234.
 .TP
-.B slurmctl update job 1234 ArrayTaskThrottle=4 TimeLimit=12:00:00
+.B slurmctl update 1234 ArrayTaskThrottle=4 TimeLimit=12:00:00
 Let four tasks run at once and shorten the time limit.
 .TP
 .B slurmctl list usage \-\-gpu 1234

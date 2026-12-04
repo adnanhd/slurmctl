@@ -2,8 +2,20 @@
 
 cmd_list_nodes() {
   parse_args "list nodes" "$@"
-  local -a part=()
-  [ -z "${OPT[partition]-}" ] || part=(-p "${OPT[partition]}")
+  local -a part=() keep=()
+  local s a rc=0 st=${OPT[state]-}
+  # only a list of every node is kept for completion and for the checks of node names
+  [ -z "${OPT[partition]-}${OPT[state]-}" ] && [ ${#ARGS[@]} -eq 0 ] || CACHED=
+  [ -z "${OPT[partition]-}" ] || { check_values "list nodes" partitions "${OPT[partition]}"; part=(-p "${OPT[partition]}"); }
+  for s in ${st//,/ }; do
+    conf_list nodes.states | awk -v s="${s,,}" 'index($0, s) == 1 { f = 1 } END { exit !f }' ||
+      usage_error "list nodes: no state $s$(conf_list nodes.states | nearest "$s")"
+  done
+  for a in ${ARGS[@]+"${ARGS[@]}"}; do
+    if known nodes "$a"; then keep+=("$a"); else say "list nodes: no node $a$(cached nodes | nearest "$a")"; rc=1; fi
+  done
+  [ ${#ARGS[@]} -eq 0 ] || [ ${#keep[@]} -gt 0 ] || return 1
+  ARGS=(${keep[@]+"${keep[@]}"})
   {
     scontrol show node -o | sed 's/^/S\t/' || say "scontrol failed; resources are missing"
     sinfo -N -h -o '%N|%P|%T|%E' ${part[@]+"${part[@]}"} | sed 's/^/I\t/'
@@ -38,6 +50,7 @@ cmd_list_nodes() {
           (n in cpus ? (f ? mem[n] - malloc[n] : 0) : "-"), dash(mem[n]), reason[n]
       }
     }' | sort -t "$TAB" -k1,1V | output NODE PARTITION STATE CPUS_FREE CPUS GPUS_FREE GPUS MEM_FREE_MB MEM_MB REASON
+  return $rc
 }
 
 cmd_list_partitions() {
@@ -66,10 +79,15 @@ cmd_list_accounts() {
 
 cmd_list_allocation() {
   parse_args "list allocation" "$@"
-  local accounts assocs parts qos fs group
-  if [ ${#ARGS[@]} -gt 0 ]; then accounts=$(IFS=,; printf '%s' "${ARGS[*]}")
+  local accounts assocs parts qos fs group a rc=0
+  local -a keep=()
+  for a in ${ARGS[@]+"${ARGS[@]}"}; do
+    if known accounts "$a"; then keep+=("$a"); else say "list allocation: no account $a$(cached accounts | nearest "$a")"; rc=1; fi
+  done
+  [ ${#ARGS[@]} -eq 0 ] || [ ${#keep[@]} -gt 0 ] || return 1
+  if [ ${#keep[@]} -gt 0 ]; then accounts=$(IFS=,; printf '%s' "${keep[*]}")
   else accounts=$(my_assocs account | sort -u | paste -sd,); fi
-  [ -n "$accounts" ] || return 0
+  [ -n "$accounts" ] || return $rc
   # ACCOUNT PARTITION QOS of each association of the user, and NAME ALLOWACCOUNTS DENYACCOUNTS ALLOWQOS DENYQOS QOS
   # ALLOWGROUPS of each partition
   assocs=$(my_assocs account partition qos | awk -F'|' -v OFS='\t' -v a=",$accounts," 'index(a, "," $1 ",") { $1 = $1; print }')
@@ -167,4 +185,5 @@ cmd_list_allocation() {
             slots(acct[i] "/" pn[p] "/" qs[j], acct[i], qs[j], pq[p])
       }
     }' | output ID LIMIT TRES USED GRANTED FREE
+  return $rc
 }

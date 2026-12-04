@@ -126,6 +126,8 @@ submit_parse() {
           m=()
           for k in "${!BATCH_TAKES[@]}"; do [[ $k != --* || $k != "$name"* ]] || m+=("$k"); done
           [ ${#m[@]} -ne 1 ] || name=${m[0]}
+          [ -n "${BATCH_TAKES[$name]+set}" ] ||
+            usage_error "submit: unknown option $name$(printf '%s\n' "${!BATCH_TAKES[@]}" | grep '^--' | nearest "$name")"
         fi
         if [[ $a == *=* ]]; then SB_OPTS+=("$name=${a#*=}")
         elif [ "${BATCH_TAKES[$name]-0}" = 1 ]; then
@@ -136,6 +138,8 @@ submit_parse() {
       -?*)
         for ((i = 1; i < ${#a}; i++)); do
           c=-${a:i:1}
+          [ -n "${BATCH_TAKES[$c]+set}" ] ||
+            usage_error "submit: unknown option $c$(printf '%s\n' "${!BATCH_TAKES[@]}" | grep -v '^--' | nearest "$c")"
           if [ "${BATCH_TAKES[$c]-0}" = 1 ]; then
             if [ $((i + 1)) -lt ${#a} ]; then val=${a:i+1}
             else [ $# -ge 2 ] || usage_error "submit: $c needs a value"; val=$2 SB_WORDS+=("$2"); shift; fi
@@ -191,7 +195,7 @@ submit_lines() {
   n=${#lines[@]}
   [ "$n" -gt 0 ] || return 0
   ! opt_value --array ${SB_OPTS[@]+"${SB_OPTS[@]}"} ||
-    usage_error "submit: the lines on stdin make the array; throttle it with update job ID ArrayTaskThrottle=N"
+    usage_error "submit: the lines on stdin make the array; throttle it with update ID ArrayTaskThrottle=N"
   read -ra words <<<"${lines[0]}"
   for l in ${words[@]+"${words[@]}"}; do [[ $l =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || { name=${l##*/}; break; }; done
   if [ -n "$name" ] && ! opt_value --job-name ${SB_OPTS[@]+"${SB_OPTS[@]}"}; then
@@ -210,7 +214,7 @@ submit_lines() {
 
 cmd_submit() {
   local -a all=() logs=() canon=() cmd=() dirs=()
-  local day out err wd root id line rc=0 gpu
+  local day out err wd root id line rc=0 gpu a o
   case ${1-} in -h | --help) help; return 0 ;; esac
   root=$(project_root)
   submit_parse "$@"
@@ -240,6 +244,10 @@ cmd_submit() {
   esac
   [ ${#SB_EXTRA[@]} -gt 0 ] || canon=("${SB_WORDS[@]}")
   all=(${dirs[@]+"${dirs[@]}"} ${SB_OPTS[@]+"${SB_OPTS[@]}"})
+  for a in "${all[@]}"; do
+    o=${a%%=*} o=${o#--}
+    [[ $a != --*=* ]] || [ -z "${CONF[submit.values.$o]-}" ] || check_values submit "${CONF[submit.values.$o]}" "${a#*=}"
+  done
   wd=$(pwd -P)
   if opt_value --chdir "${all[@]}"; then case $VALUE in /*) wd=$VALUE ;; *) wd=$wd/$VALUE ;; esac; fi
   day=$(logs_dir)/$(date +%Y-%m-%d)
@@ -276,13 +284,22 @@ cmd_submit() {
 
 cmd_cancel() {
   parse_args cancel "$@"
-  local -a ids
-  local id rc=0
+  local -a ids ok=()
+  local id st rc=0 queue
   mapfile -t ids < <(input_ids)
   [ ${#ids[@]} -gt 0 ] || return 0
   for id in "${ids[@]}"; do valid_id "$id" || usage_error "cancel: not a job id: $id"; done
-  if [ "$DRY" = 0 ]; then printf '%s\n' "${ids[@]}" | xargs -r -n 500 scancel || rc=1; fi
-  printf '%s\n' "${ids[@]}"
+  # an id the user's queue lacks is an error, and the others are cancelled
+  if queue=$(squeue -u "$USER" -h -r -o '%i %F' </dev/null 2>/dev/null); then
+    while IFS=$'\t' read -r st id; do
+      if [ "$st" = ok ]; then ok+=("$id"); else say "cancel: no queued job $id$(tr ' ' '\n' <<<"$queue" | sort -u | nearest "$id")"; rc=1; fi
+    done < <(printf '%s\n' "${ids[@]}" | awk -v q="$queue" '
+      BEGIN { n = split(q, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, " "); have[f[1]] = 1; have[f[2]] = 1 } }
+      { j = $0; sub(/_.*/, "", j); print (($0 in have) || ($0 ~ /_\[/ && (j in have)) ? "ok" : "no") "\t" $0 }')
+  else ok=("${ids[@]}"); fi
+  [ ${#ok[@]} -gt 0 ] || return $rc
+  if [ "$DRY" = 0 ]; then printf '%s\n' "${ok[@]}" | xargs -r -n 500 scancel || rc=1; fi
+  printf '%s\n' "${ok[@]}"
   return $rc
 }
 
@@ -310,7 +327,7 @@ cmd_resubmit() {
     valid_id "$id" || { say "resubmit: not a job id: $id"; rc=1; continue; }
     job=${id%%_*}
     rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 == j { r = $0 } END { if (r != "") print r }')
-    [ -n "$rec" ] || { say "$id: not in the record file"; rc=1; continue; }
+    [ -n "$rec" ] || { say "resubmit: no job $id in the record file$(jobs_records | cut -f1 | nearest "$id")"; rc=1; continue; }
     split_record "$rec"
     wd=$(tsv_unesc "${FIELDS[4]}") commit=${FIELDS[5]} argv=$(tsv_unesc "${FIELDS[10]-}")
     if [[ $id == *_* ]]; then list=${id#*_}
@@ -334,7 +351,7 @@ cmd_resubmit() {
 
 # jobs_table jobs|tasks: the records of list jobs or list tasks for OPT and ARGS, from the record file, squeue and sacct
 jobs_table() {
-  local mode=$1 root since= regex= ids= a
+  local mode=$1 root since= ids= a
   local -a acct=(sacct -X -n -P "--delimiter=$TAB" -o JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason,ExitCode,WorkDir,SubmitLine)
   root=$(project_root)
   if [ ${#ARGS[@]} -gt 0 ]; then
@@ -346,13 +363,13 @@ jobs_table() {
       usage_error "list $mode: not a date: ${OPT[since]:-$(conf jobs.since)}"
     acct+=(-u "$USER" -S "$since")
   fi
-  [ -z "${OPT[state]-}" ] || regex=$(state_regex "${OPT[state]}")
+  [ -z "${OPT[state]-}" ] || check_states "list $mode" "${OPT[state]}"
   {
     jobs_records | sed 's/^/R\t/'
     squeue -u "$USER" -h -r -o "%F_%K$TAB%T$TAB%P$TAB%j$TAB%V$TAB%S$TAB%M$TAB%N$TAB%r$TAB-$TAB%Z$TAB%o" | sed 's/^/Q\t/' ||
       say "squeue failed; queued jobs are missing"
     "${acct[@]}" | sed 's/^/A\t/' || say "sacct failed; ended jobs are missing"
-  } | awk -F'\t' -v OFS='\t' -v mode="$mode" -v root="$root" -v all="${OPT[all]-}" -v ids="$ids" -v states="$regex" \
+  } | awk -F'\t' -v OFS='\t' -v mode="$mode" -v root="$root" -v all="${OPT[all]-}" -v ids="$ids" \
       -v failed="$(state_regex failed)" -v active="$(state_regex active)" -v since="$(tr T ' ' <<<"${since:0:16}")" '
     function t(s) { if (s ~ /^(|N\/A|Unknown|None|\(null\))$/) return "-"; sub(/T/, " ", s); return substr(s, 1, 16) }
     function secs(e,   d, n, p) {
@@ -384,7 +401,6 @@ jobs_table() {
       for (i = 1; i <= nk; i++) {
         if (mode == "tasks") {
           if (n && !(J[i] in wjob) && !((J[i] SUBSEP T[i]) in wtask)) continue
-          if (states != "" && S[i] !~ states) continue
           print (T[i] == "-" ? J[i] : J[i] "_" T[i]), S[i], ST[i], E[i], ND[i], R[i], X[i]
           continue
         }
@@ -402,7 +418,6 @@ jobs_table() {
       for (o = 1; o <= nj; o++) {
         j = order[o]; f = first[j]
         s = run[j] ? "RUNNING" : pend[j] ? pst[j] : fail[j] ? fst[j] : (j in ost) ? ost[j] : "COMPLETED"
-        if (states != "" && s !~ states) continue
         print j, s, (arr[j] ? done_[j] + 0 "/" run[j] + 0 "/" pend[j] + 0 "/" fail[j] + 0 "/" c[j] : "-"), N[f], P[f],
           (j in sub_ ? sub_[j] : (j in subm ? subm[j] : "-")), (j in start ? start[j] : "-"), el[j],
           (j in nodes ? nodes[j] : "-"), (pend[j] && !run[j] ? why[j] : "-"), (commit[j] == "" ? "-" : commit[j]),
@@ -411,7 +426,7 @@ jobs_table() {
       # recorded jobs that neither the queue nor accounting knows, such as those of another cluster
       for (o = 1; o <= nr; o++) {
         j = rec[o]
-        if (j in first || j in shown || states != "") continue
+        if (j in first || j in shown) continue
         if (n ? !(j in want) : (!all && proj[j] != root) || sub_[j] < since) continue
         shown[j] = 1
         print j, "-", "-", "-", "-", sub_[j], "-", "-", "-", "-", (commit[j] == "" ? "-" : commit[j]), argv[j]
@@ -419,19 +434,31 @@ jobs_table() {
     }' | sort -s -t "$TAB" -k1,1V
 }
 
+# state_rows ROWS: the rows whose second field is a state of --state, all without it
+state_rows() {
+  [ -n "$1" ] || return 0
+  if [ -z "${OPT[state]-}" ]; then printf '%s\n' "$1"; else awk -F'\t' -v re="$(state_regex "${OPT[state]}")" '$2 ~ re' <<<"$1"; fi
+}
+
 cmd_list_jobs() {
   parse_args "list jobs" "$@"
-  jobs_table jobs | output ID STATE TASKS NAME PARTITION SUBMITTED START ELAPSED NODES REASON COMMIT COMMAND
+  local rows
+  rows=$(jobs_table jobs)
+  state_rows "$rows" | output ID STATE TASKS NAME PARTITION SUBMITTED START ELAPSED NODES REASON COMMIT COMMAND
+  missing_ids "list jobs" "$rows"
 }
 
 cmd_list_tasks() {
   parse_args "list tasks" "$@"
-  jobs_table tasks | output ID STATE START ELAPSED NODES REASON EXIT
+  local rows
+  rows=$(jobs_table tasks)
+  state_rows "$rows" | output ID STATE START ELAPSED NODES REASON EXIT
+  missing_ids "list tasks" "$rows"
 }
 
 # job_settings ID: KEY TAB VALUE for each setting `scontrol show job -o` shows for a job, its first record for an array
 job_settings() {
-  scontrol show job -o "$1" </dev/null 2>/dev/null | head -1 | awk -v OFS='\t' '
+  { scontrol show job -o "$1" </dev/null 2>/dev/null || true; } | head -1 | awk -v OFS='\t' '
     { n = split($0, t, " ")
       for (i = 1; i <= n; i++)
         if (match(t[i], /^[A-Za-z][A-Za-z0-9_\/:]*=/)) { k[++m] = substr(t[i], 1, RLENGTH - 1); v[m] = substr(t[i], RLENGTH + 1) }
@@ -450,12 +477,16 @@ project_jobs() {
 
 cmd_list_settings() {
   parse_args "list settings" "$@"
-  local id
-  [ ${#ARGS[@]} -gt 0 ] || mapfile -t ARGS < <(project_jobs)
+  local id out rows= rc=0 given=${#ARGS[@]}
+  [ "$given" -gt 0 ] || mapfile -t ARGS < <(project_jobs)
   for id in ${ARGS[@]+"${ARGS[@]}"}; do
     valid_id "$id" || usage_error "list settings: not a job id: $id"
-    job_settings "$id" | sed "s/^/$id\t/"
-  done | output ID KEY VALUE
+    out=$(job_settings "$id")
+    if [ -n "$out" ]; then rows+=$(sed "s/^/$id\t/" <<<"$out")$'\n'
+    elif [ "$given" -gt 0 ]; then say "list settings: no job $id$(cached jobs | nearest "$id")"; rc=1; fi
+  done
+  printf '%s' "$rows" | output ID KEY VALUE
+  return $rc
 }
 
 # same_value KEY A B: whether two values of a job setting mean the same, times in minutes and memory in megabytes
@@ -480,7 +511,7 @@ update_one() {
   local -A now=()
   shift
   while IFS=$'\t' read -r k v; do [[ $v != *\\* ]] || v=$(tsv_unesc "$v"); now[$k]=$v; done < <(job_settings "$id")
-  [ ${#now[@]} -gt 0 ] || { say "$id: scontrol shows no such job"; return 1; }
+  [ ${#now[@]} -gt 0 ] || { say "update: no job $id$(cached jobs | nearest "$id")"; return 1; }
   for kv; do same_value "${kv%%=*}" "${now[${kv%%=*}]-}" "${kv#*=}" || change+=("$kv"); done
   [ ${#change[@]} -gt 0 ] || return 0
   if [ "$DRY" = 1 ]; then applied=("${change[@]}")
@@ -498,40 +529,62 @@ update_one() {
   return $bad
 }
 
-cmd_update_job() {
-  parse_args "update job" "$@"
-  local a id k v rc=0 keys
-  local -a ids=() pairs=()
-  keys=",$(conf update.keys),"
+declare -A UKEYS=()
+# check_pair KEY VALUE: PAIR, KEY=VALUE with the key as update.keys spells it, case aside, or empty for a key outside
+# update.keys; exit 2 for a value outside the list update.values names for the key
+check_pair() {
+  local k
+  if [ ${#UKEYS[@]} -eq 0 ]; then for k in $(conf_list update.keys); do UKEYS[${k,,}]=$k; done; fi
+  PAIR= k=${UKEYS[${1,,}]-}
+  [ -n "$k" ] || return 0
+  [ -z "${CONF[update.values.$k]-}" ] || check_values update "${CONF[update.values.$k]}" "$2"
+  PAIR=$k=$2
+}
+
+cmd_update() {
+  parse_args update "$@"
+  local a id k v rc=0 i refreshed=0
+  local -a ids=() pairs=() recs=()
+  local -A skeys=()
   if [ ${#ARGS[@]} -gt 0 ]; then
     for a in "${ARGS[@]}"; do
       if [[ $a == *=* ]]; then
-        [[ $keys == *",${a%%=*},"* ]] || usage_error "update job: ${a%%=*} is not in update.keys"
-        pairs+=("$a")
+        check_pair "${a%%=*}" "${a#*=}"
+        [ -n "$PAIR" ] || usage_error "update: ${a%%=*} is not in update.keys$(conf_list update.keys | nearest "${a%%=*}")"
+        pairs+=("$PAIR")
       else
-        valid_id "$a" || usage_error "update job: not a job id: $a"
+        valid_id "$a" || usage_error "update: not a job id: $a"
         ids+=("$a")
       fi
     done
-    [ ${#ids[@]} -gt 0 ] && [ ${#pairs[@]} -gt 0 ] || usage_error "update job: give ID... KEY=VALUE..."
+    [ ${#ids[@]} -gt 0 ] && [ ${#pairs[@]} -gt 0 ] || usage_error "update: give ID... KEY=VALUE..."
     for id in "${ids[@]}"; do update_one "$id" "${pairs[@]}" || rc=1; done
     return $rc
   fi
   [ ! -t 0 ] || return 0
-  # ID KEY VALUE records, as list settings prints them; keys outside update.keys are skipped
-  local last=
-  pairs=()
+  # ID KEY VALUE records, as list settings prints them; a key outside update.keys passes when list settings has it
+  while IFS= read -r a; do [ -z "$a" ] || skeys[$a]=1; done < <(cached settings 2)
   while IFS=$'\t' read -r id k v; do
     [ -n "$id" ] || continue
-    valid_id "$id" || usage_error "update job: not a job id: $id"
+    valid_id "$id" || usage_error "update: not a job id: $id"
     [[ $v != *\\* ]] || v=$(tsv_unesc "$v")
-    if [ "$id" != "$last" ] && [ -n "$last" ]; then
-      [ ${#pairs[@]} -eq 0 ] || update_one "$last" "${pairs[@]}" || rc=1
-      pairs=()
+    check_pair "$k" "$v"
+    if [ -z "$PAIR" ]; then
+      if [ -z "${skeys[$k]+set}" ] && [ "$refreshed" = 0 ]; then
+        "$SLURMCTL_SELF" list settings "$id" </dev/null >/dev/null 2>&1 || true
+        refreshed=1 skeys=()
+        while IFS= read -r a; do [ -z "$a" ] || skeys[$a]=1; done < <(cached settings 2)
+      fi
+      [ ${#skeys[@]} -eq 0 ] || [ -n "${skeys[$k]+set}" ] ||
+        usage_error "update: $id: no key $k$({ conf_list update.keys; printf '%s\n' "${!skeys[@]}"; } | sort -u | nearest "$k")"
+      continue
     fi
-    last=$id
-    [[ $keys != *",$k,"* ]] || pairs+=("$k=$v")
+    recs+=("$id" "$PAIR")
   done
-  [ -z "$last" ] || [ ${#pairs[@]} -eq 0 ] || update_one "$last" "${pairs[@]}" || rc=1
+  for ((i = 0; i < ${#recs[@]}; i += 2)); do
+    if [ ${#pairs[@]} -gt 0 ] && [ "${recs[i]}" != "$id" ]; then update_one "$id" "${pairs[@]}" || rc=1; pairs=(); fi
+    id=${recs[i]} pairs+=("${recs[i + 1]}")
+  done
+  [ ${#pairs[@]} -eq 0 ] || update_one "$id" "${pairs[@]}" || rc=1
   return $rc
 }

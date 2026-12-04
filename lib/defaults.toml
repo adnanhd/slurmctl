@@ -45,6 +45,8 @@ min_elapsed = 600
 [nodes]
 # States in which a node takes new jobs; the free CPUs, GPUs and memory of a node in any other state are 0.
 free_states = "idle,mixed,completing,planned"
+# The node states that --state of list nodes takes, each also by the start of its name.
+states = "allocated,blocked,completing,down,drained,draining,fail,failing,future,idle,inval,maint,mixed,perfctrs,planned,power_down,powered_down,powering_down,powering_up,reboot_issued,reboot_requested,reserved,unknown"
 
 [allocation]
 # The TRES that list allocation reports, and the filesystems whose lfs quota it reports (empty: none).
@@ -52,7 +54,7 @@ tres = "cpu,gres/gpu,mem"
 quota = ""
 
 [update]
-# The keys update job changes; it skips any other key in its input.
+# The keys update changes. Any other key is an error, but in records on stdin a key that list settings shows passes.
 keys = "Account,ArrayTaskThrottle,Comment,Deadline,Dependency,ExcNodeList,Features,Gres,JobName,MailType,MailUser,MinMemoryCPU,MinMemoryNode,Nice,NumCPUs,NumNodes,NumTasks,Partition,Priority,QOS,ReqNodeList,Requeue,ReservationName,StartTime,TimeLimit,TimeMin,WorkDir"
 
 [submit.values]
@@ -64,7 +66,7 @@ nodelist = "nodes"
 exclude = "nodes"
 
 [update.values]
-# The list command whose first column completes the value of each key of update job.
+# The list command whose first column completes the value of each key of update.
 Partition = "partitions"
 QOS = "qos"
 Account = "accounts"

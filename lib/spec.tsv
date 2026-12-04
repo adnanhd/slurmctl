@@ -10,7 +10,7 @@ cmd	submit	[OPTION...] -- CMD [ARG...]	Submit CMD as the whole job
 cmd	submit	[OPTION...] < LINES	Submit the command lines on stdin, several as one array
 cmd	cancel	[-n] [ID...]	Cancel jobs or array tasks
 cmd	resubmit	[-n] [ID...]	Submit the failed tasks of jobs again
-cmd	update job	[-n] [ID... KEY=VALUE...]	Change settings of a queued or running job
+cmd	update	[-n] [ID... KEY=VALUE...]	Change settings of queued or running jobs
 cmd	add jobs	[-n]	Add the job records on stdin to the record file
 group	Job List Commands
 cmd	list jobs	[--all] [--state STATE] [--since DATE] [ID...]	Jobs with state, tasks, time, place, commit and command

@@ -10,7 +10,7 @@ slurmctl submit --gres=gpu:1 -- python train.py --lr 0.1  # a command as the who
 printf '%s\n' 'train --seed 1' 'train --seed 2' | slurmctl submit -p gpu   # one array, a task per line
 slurmctl list allocation                                  # limits, use and free job slots per partition and QOS
 slurmctl list tasks --state pending 1234 | slurmctl cancel
-slurmctl update job 1234 ArrayTaskThrottle=4
+slurmctl update 1234 ArrayTaskThrottle=4
 slurmctl list usage --gpu 1234                            # CPU, memory, disk, GPU use and flags
 slurmctl list logs --plain | slurmctl pack logs           # ended jobs' logs into month images, as a job
 ```
@@ -27,7 +27,7 @@ Job Commands:
   submit [OPTION...] < LINES              Submit the command lines on stdin, several as one array
   cancel [-n] [ID...]                     Cancel jobs or array tasks
   resubmit [-n] [ID...]                   Submit the failed tasks of jobs again
-  update job [-n] [ID... KEY=VALUE...]    Change settings of a queued or running job
+  update [-n] [ID... KEY=VALUE...]        Change settings of queued or running jobs
   add jobs [-n]                           Add the job records on stdin to the record file
 
 Job List Commands:

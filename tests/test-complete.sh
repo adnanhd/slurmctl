@@ -40,14 +40,14 @@ printf '%s\n' 'gpu|up|3-00:00:00|1/1/0/2|1/1/0/2' 'cpu|up|1-00:00:00|1/1/0/2|1/1
 same "bash: cancel offers the ids of the last list jobs" "1001 1002 " "$(bash_offer 'slurmctl cancel ')"
 same "bash: list nodes --partition offers the partitions of the last list partitions" "cpu gpu " "$(bash_offer 'slurmctl list nodes --partition ')"
 start=$(date +%s%N)
-bash_offer 'slurmctl update job 1001 Partition=' >/dev/null
+bash_offer 'slurmctl update 1001 Partition=' >/dev/null
 check "bash: a completion answers within a second" test $(($(date +%s%N) - start)) -lt 1000000000
 check "bash: a completion reads the cache and calls no Slurm command" test ! -s "$STUB_LOG"
 if command -v fish >/dev/null; then
   same "fish: the verbs of the spec" "$verbs" "$(fish_offer 'slurmctl ')"
   same "fish: the options of list jobs" "--all --since --state " "$(fish_offer 'slurmctl list jobs --')"
   same "fish: cancel offers the ids of the last list jobs" "1001 1002 " "$(fish_offer 'slurmctl cancel ')"
-  same "fish: update job offers the values of a key" "Partition=cpu Partition=gpu " "$(fish_offer 'slurmctl update job 1001 Partition=')"
+  same "fish: update offers the values of a key" "Partition=cpu Partition=gpu " "$(fish_offer 'slurmctl update 1001 Partition=')"
 else
   echo "skip  fish: not installed"
 fi
