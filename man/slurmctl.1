@@ -38,6 +38,12 @@ Times in records are \fIYYYY\-MM\-DD HH:MM\fR in local time.
 .PP
 The project of a command is the git top level of the current folder, or the current folder outside a
 repository; \fB\-C\fR \fIDIR\fR runs the command in \fIDIR\fR.
+.PP
+Each \fBlist\fR \fIKIND\fR keeps the records it printed in the cache folder as \fIKIND\fR.tsv, and \fBsubmit\fR
+keeps the options of \fBsbatch \-\-help\fR there as options.tsv.
+Tab completion reads only these files and runs no Slurm command: it offers the ids of the last \fBlist jobs\fR,
+the partitions, nodes, QOS and accounts of the last lists of those kinds, and nothing that no list has printed
+yet.
 .SS Submitting
 .B submit
 passes every option to
@@ -46,6 +52,11 @@ before or after \fISCRIPT\fR, and the words after \fISCRIPT\fR to the script; af
 ends the options.
 Given \fB\-\-\fR before any script, it submits \fICMD\fR [\fIARG\fR...] as the whole job, each word quoted for
 .BR sh .
+Given neither, it reads command lines for \fBsh\fR on standard input: one line is a job that runs it, several
+lines are one array, \fB\-\-array=0\-\fR\fIN\-1\fR, whose task \fII\fR runs line \fII\fR+1; the job is named
+after the first command, and \fBupdate job\fR \fIID\fR \fBArrayTaskThrottle=\fR\fIN\fR limits the tasks that run
+at once.
+Without a script, \fB\-\-\fR or lines it submits nothing.
 Its own options are \fB\-\-dry\-run\fR, which prints the sbatch command and submits nothing, and the
 global \fB\-n\fR before the command; \fB\-n\fR after it is the sbatch option.
 The options of sbatch, among them \fB\-\-input\fR \fIFILE\fR for the job's standard input and
@@ -80,13 +91,16 @@ Submit SCRIPT with sbatch and record it
 .B slurmctl submit\fR [OPTION...] \-\- CMD [ARG...]
 Submit CMD as the whole job
 .TP
+.B slurmctl submit\fR [OPTION...] < LINES
+Submit the command lines on stdin, several as one array
+.TP
 .B slurmctl cancel\fR [\-n] [ID...]
 Cancel jobs or array tasks
 .TP
 .B slurmctl resubmit\fR [\-n] [ID...]
 Submit the failed tasks of jobs again
 .TP
-.B slurmctl update job\fR [\-n] [ID KEY=VALUE...]
+.B slurmctl update job\fR [\-n] [ID... KEY=VALUE...]
 Change settings of a queued or running job
 .TP
 .B slurmctl add jobs\fR [\-n]
@@ -243,8 +257,9 @@ associations.
 account, cluster, for each of the user's associations.
 .TP
 .B list allocation
-id, limit, TRES, in use, granted (\fB\-\fR when there is no limit), for each \fBGrp\fR and \fBMax\fR limit as
-\fBscontrol show assoc_mgr\fR reports it, of the TRES in \fBallocation.tres\fR and of jobs and wall time.
+id, limit, TRES, in use, granted (\fB\-\fR when there is no limit), free (granted less in use), for each
+\fBGrp\fR and \fBMax\fR limit as \fBscontrol show assoc_mgr\fR reports it, of the TRES in \fBallocation.tres\fR
+and of jobs and wall time.
 The ids are the account (the user's accounts, or \fIACCOUNT\fR...), \fIACCOUNT\fR/\fIUSER\fR for the user's
 association, \fBqos:\fR\fIQOS\fR for the limits of a QOS of these associations, and
 \fBqos:\fR\fIQOS\fR/\fIACCOUNT\fR and \fBqos:\fR\fIQOS\fR/\fIUSER\fR for its limits per account and per user.
@@ -252,6 +267,12 @@ The use of \fBGrpTRESMins\fR is the TRES-minutes used since the last reset of th
 With \fB\-\-users\fR, the associations and QOS limits of every user of the accounts.
 For each filesystem of \fBallocation.quota\fR, the id \fIFILESYSTEM\fR:\fIGROUP\fR has the bytes and files of the
 user's group as \fBlfs quota\fR reports them, with the soft limit as \fBquota\fR and the hard one as \fBlimit\fR.
+For each account, partition and QOS the user may submit to, as the partition's AllowAccounts, DenyAccounts,
+AllowQos, DenyQos and AllowGroups permit, the id \fIACCOUNT\fR/\fIPARTITION\fR/\fIQOS\fR has the limit
+\fBsubmit\fR of TRES \fBjobs\fR: the jobs in use, granted and free under the tightest of GrpSubmitJobs and
+MaxSubmitJobs of the account and the user's association and GrpSubmitJobs, MaxSubmitJobsPA and MaxSubmitJobsPU of
+the QOS and the partition's QOS, counted as Slurm counts them, each array task as a job.
+The id \fICLUSTER\fR has the limit \fBMaxArraySize\fR, one more than the largest array index the cluster takes.
 .TP
 .B list logs
 id (the file name), plain or packed, size, modified, path (for a packed log \fIIMAGE\fR:\fIPATH\fR).
@@ -399,10 +420,10 @@ A Slurm command failed, an id or file was not found, or a write did not take eff
 A usage error: an unknown command or option, or a missing value.
 .SH ENVIRONMENT
 .TP
-.B SLURMCTL_CONFIG_DIR\fR, \fBSLURMCTL_DATA_DIR\fR, \fBSLURMCTL_STATE_DIR
-The folders of the settings for every machine, of this machine's settings, and of the record file and logs;
-else \fI$XDG_CONFIG_HOME/slurmctl\fR, \fI$XDG_DATA_HOME/slurmctl\fR and \fI$XDG_STATE_HOME/slurmctl\fR, else
-the XDG defaults.
+.B SLURMCTL_CONFIG_DIR\fR, \fBSLURMCTL_DATA_DIR\fR, \fBSLURMCTL_STATE_DIR\fR, \fBSLURMCTL_CACHE_DIR
+The folders of the settings for every machine, of this machine's settings, of the record file and logs, and of
+what completion reads; else \fI$XDG_CONFIG_HOME/slurmctl\fR, \fI$XDG_DATA_HOME/slurmctl\fR,
+\fI$XDG_STATE_HOME/slurmctl\fR and \fI$XDG_CACHE_HOME/slurmctl\fR, else the XDG defaults.
 .TP
 .B NO_COLOR
 When set, a terminal gets no colors.
@@ -417,6 +438,9 @@ The plain logs of the jobs submitted that day.
 .TP
 .I logs.dir/<YYYY\-MM>.sqfs
 The packed logs of one month.
+.TP
+.I $SLURMCTL_CACHE_DIR/<KIND>.tsv
+The records the last \fBlist\fR \fIKIND\fR printed, and options.tsv, the options of sbatch.
 .SH EXAMPLES
 .TP
 .B slurmctl submit \-\-array=0\-9 \-p gpu run.slurm data/a.csv
@@ -424,6 +448,12 @@ Submit an array job with an argument for the script.
 .TP
 .B slurmctl submit \-\-gres=gpu:1 \-\-time=2:00:00 \-\- python train.py \-\-lr 0.1
 Submit a command as the whole job.
+.TP
+.B printf '%s\en' 'train \-\-seed 1' 'train \-\-seed 2' | slurmctl submit \-p gpu \-\-time=1:00:00
+Submit two command lines as one array of two tasks.
+.TP
+.B slurmctl list allocation | awk \-F'\et' '$2 == \(dqsubmit\(dq'
+The free job slots of each account, partition and QOS.
 .TP
 .B slurmctl list jobs \-\-state failed | slurmctl resubmit \-n
 Show what resubmitting the failed jobs of the project would submit.

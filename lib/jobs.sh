@@ -69,22 +69,30 @@ cmd_add_jobs() {
 }
 
 
-# batch_options: BATCH_TAKES and BATCH_LONG for each option `sbatch --help` lists, read once per run; TAKES is 1 for
-# a required value, o for an optional one given only with =, 0 for none; LONG is the long spelling of a short one
+# batch_options [cached]: BATCH_TAKES and BATCH_LONG for each option `sbatch --help` lists, read once per run into
+# BATCH_TABLE, which submit keeps in the cache folder as options.tsv for completion; TAKES is 1 for a required value,
+# o for an optional one given only with =, 0 for none; LONG is the long spelling of a short one
 batch_options() {
   [ ${#BATCH_TAKES[@]} -eq 0 ] || return 0
-  local sp t l
-  while IFS=$'\t' read -r sp t l; do BATCH_TAKES[$sp]=$t BATCH_LONG[$sp]=$l; done < <(sbatch --help 2>/dev/null | awk '
-    { s = $0; if (s !~ /^ +-/ || index(s, "-") > 9) next; sub(/^ +/, "", s); short = ""
-      if (s ~ /^-[A-Za-z0-9],? +--/) { short = substr(s, 1, 2); s = substr(s, 3); sub(/^,? +/, "", s) }
-      if (s !~ /^--[A-Za-z0-9]/) next
-      long = s; sub(/[^-A-Za-z0-9].*/, "", long); rest = substr(s, length(long) + 1)
-      takes = (rest ~ /^=/ ? 1 : rest ~ /^\[=/ ? "o" : 0)
-      if (!seen[long]++) print long "\t" takes "\t" long
-      if (short != "" && !seen[short]++) print short "\t" (takes == 1 ? 1 : 0) "\t" long }')
-  [ ${#BATCH_TAKES[@]} -gt 0 ] || die "submit: the batch command's --help lists no options"
+  local sp t l table
+  if [ "${1-}" = cached ]; then
+    table=$(cat "$CACHE_DIR/options.tsv" 2>/dev/null) || return 0
+  else
+    table=$(sbatch --help 2>/dev/null | awk '
+      { s = $0; if (s !~ /^ +-/ || index(s, "-") > 9) next; sub(/^ +/, "", s); short = ""
+        if (s ~ /^-[A-Za-z0-9],? +--/) { short = substr(s, 1, 2); s = substr(s, 3); sub(/^,? +/, "", s) }
+        if (s !~ /^--[A-Za-z0-9]/) next
+        long = s; sub(/[^-A-Za-z0-9].*/, "", long); rest = substr(s, length(long) + 1)
+        takes = (rest ~ /^=/ ? 1 : rest ~ /^\[=/ ? "o" : 0)
+        if (!seen[long]++) print long "\t" takes "\t" long
+        if (short != "" && !seen[short]++) print short "\t" (takes == 1 ? 1 : 0) "\t" long }')
+    [ -n "$table" ] || die "submit: the batch command's --help lists no options"
+    BATCH_TABLE=$table
+  fi
+  while IFS=$'\t' read -r sp t l; do [ -z "$sp" ] || BATCH_TAKES[$sp]=$t BATCH_LONG[$sp]=$l; done <<<"$table"
 }
 declare -A BATCH_TAKES=() BATCH_LONG=()
+BATCH_TABLE=
 SB_EXTRA=()
 
 # submit_parse WORD...: the words of submit as SB_OPTS (each option of the batch command as --long or --long=VALUE),
@@ -173,6 +181,33 @@ gpu_wrap() {
   printf '%s' '( while :; do nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits | sed "s/, /\t/g; s/^/$(date +%s)\t${SLURM_ARRAY_TASK_ID:--}\t$(hostname -s)\t/" >>"'"$dir"'/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}.gpu.tsv"; sleep '"$s"'; done ) & '"$q"'; r=$?; kill $! 2>/dev/null; exit $r'
 }
 
+# submit_lines: the commands on stdin, one per line, in the -- form: one line runs as `sh -c LINE`, several as one
+# array whose task i runs line i + 1; the job is named after the first command
+submit_lines() {
+  local -a lines=() words=()
+  local l i n text name=
+  [ ! -t 0 ] || return 0
+  while IFS= read -r l || [ -n "$l" ]; do [ -z "$l" ] || lines+=("$l"); done
+  n=${#lines[@]}
+  [ "$n" -gt 0 ] || return 0
+  ! opt_value --array ${SB_OPTS[@]+"${SB_OPTS[@]}"} ||
+    usage_error "submit: the lines on stdin make the array; throttle it with update job ID ArrayTaskThrottle=N"
+  read -ra words <<<"${lines[0]}"
+  for l in ${words[@]+"${words[@]}"}; do [[ $l =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || { name=${l##*/}; break; }; done
+  if [ -n "$name" ] && ! opt_value --job-name ${SB_OPTS[@]+"${SB_OPTS[@]}"}; then
+    SB_OPTS+=("--job-name=$name") SB_WORDS+=("--job-name=$name")
+  fi
+  text=${lines[0]}
+  if [ "$n" -gt 1 ]; then
+    text='case $SLURM_ARRAY_TASK_ID in'
+    for i in "${!lines[@]}"; do text+=$'\n'"$i) exec sh -c $(shq "${lines[i]}") ;;"; done
+    text+=$'\n*) exit 2 ;;\nesac'
+    SB_OPTS+=("--array=0-$((n - 1))") SB_WORDS+=("--array=0-$((n - 1))")
+  fi
+  SB_CMD=(sh -c "$text") SB_FORM=cmd
+  SB_WORDS+=(-- "${SB_CMD[@]}")
+}
+
 cmd_submit() {
   local -a all=() logs=() canon=() cmd=() dirs=()
   local day out err wd root id line rc=0 gpu
@@ -180,7 +215,7 @@ cmd_submit() {
   root=$(project_root)
   submit_parse "$@"
   [ "$SB_DRY" = 0 ] || DRY=1
-  [ -n "$SB_FORM" ] || usage_error "submit: give a SCRIPT or -- CMD"
+  if [ -z "$SB_FORM" ]; then submit_lines; [ -n "$SB_FORM" ] || return 0; fi
   SB_OPTS+=(${SB_EXTRA[@]+"${SB_EXTRA[@]}"})
   canon=(${SB_OPTS[@]+"${SB_OPTS[@]}"})
   case $SB_FORM in

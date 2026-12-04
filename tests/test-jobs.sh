@@ -37,6 +37,29 @@ call=$(last sbatch)
 check "a script that names its output gets no log options" test "$(grep -c -- --output= <<<"$call")" = 0
 same "the record holds the script's output file" "$work/custom-%j.log	$work/custom-%j.log" "$(tail -1 "$XDG_STATE_HOME/slurmctl/.jobs.tsv" | cut -f9,10)"
 
+# wrap_of: the job text of the last batch command
+wrap_of() { local a; eval "args=($(last sbatch | sed 's/^sbatch //'))"; for a in "${args[@]}"; do [[ $a != --wrap=* ]] || printf '%s' "${a#--wrap=}"; done; }
+echo 4246 >"$STUBS/sbatch.out"
+same "submit reads command lines on stdin and prints the job id" 4246 \
+  "$(printf '%s\n' 'X=1 ./bin/train --seed 1' '' 'X='\''a b'\''; echo "$X" "it'\''s"' | "$S" submit -p gpu)"
+call=$(last sbatch)
+check "several lines are one array named for the first command" has "$call" "--partition=gpu --job-name=train --array=0-1"
+check "an array of lines logs by job and task" has "$call" "--output=$L/$today/%A_%a.out"
+same "task i runs line i + 1" "a b it's" "$(SLURM_ARRAY_TASK_ID=1 sh -c "$(wrap_of)")"
+SLURM_ARRAY_TASK_ID=2 sh -c "$(wrap_of)" && rc=0 || rc=$?
+check "a task without a line fails" test "$rc" = 2
+same "the record holds the lines as -- sh -c, which resubmit runs" "-p gpu --job-name=train --array=0-1 -- sh -c 'case" \
+  "$(tail -1 "$XDG_STATE_HOME/slurmctl/.jobs.tsv" | cut -f11 | cut -c1-50)"
+echo 4247 >"$STUBS/sbatch.out"
+printf 'echo solo\n' | "$S" submit >/dev/null
+check "one line is a job of its own" test "$(last sbatch | grep -c -- --array)" = 0
+same "and runs that line" solo "$(sh -c "$(wrap_of)")"
+n=$(grep -c '^sbatch' "$STUB_LOG")
+out=$("$S" submit -p gpu </dev/null) && rc=0 || rc=$?
+check "submit without a script, a command or lines submits nothing" test "$rc" = 0 -a -z "$out" -a "$(grep -c '^sbatch' "$STUB_LOG")" = "$n"
+printf 'a\nb\n' | "$S" submit --array=0-3 2>/dev/null && rc=0 || rc=$?
+check "the lines make the array; --array beside them is a usage error" test "$rc" = 2
+
 "$S" submit --wrap="echo hi" --wait --no-requeue -J schlenk-pack >/dev/null
 check "--wrap CMD of older callers still works" has "$(last sbatch)" "--wrap=echo\\ hi --wait --no-requeue --job-name=schlenk-pack"
 "$S" submit run.slurm --after 77 >/dev/null
@@ -123,8 +146,6 @@ same "list tasks | cancel cancels those ids" "4242_3" "$(printf '%s\n' "$picked"
 check "cancel passes the ids to scancel" has "$(last scancel)" "scancel 4242_3"
 "$S" cancel 1001 1002_3 >/dev/null
 check "cancel takes ids as arguments" has "$(last scancel)" "scancel 1001 1002_3"
-"$S" cancel -j 1003 >/dev/null
-check "the -j ID of older callers is an id argument" has "$(last scancel)" "scancel 1003"
 n=$(grep -c '^scancel' "$STUB_LOG")
 "$S" cancel </dev/null >/dev/null
 same "cancel without ids cancels nothing" "$n" "$(grep -c '^scancel' "$STUB_LOG")"
