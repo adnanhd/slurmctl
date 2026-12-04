@@ -123,8 +123,10 @@ reports them, the soft limit as granted.
 id (the file name), plain or packed, size, modified, path (for a packed log \fIIMAGE\fR:\fIPATH\fR).
 .TP
 .B list leftovers
-path, kind (log, gpu, wrapper, history or other), size, modified: the files in the folders of
-\fBlogs.legacy\fR.
+path, kind (log, gpu, wrapper or history), size, modified: the job logs, GPU samples, GPU wrapper scripts and
+history files in the folders of \fBlogs.legacy\fR.
+.B remove leftovers
+removes only these, and a history file only once the record file holds its jobs.
 .TP
 .B list history
 the jobs of the history files in the folders of \fBlogs.legacy\fR, as the record file keeps them;

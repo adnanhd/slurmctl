@@ -65,7 +65,7 @@ tsv_esc() {
   if [[ $s == *[[:cntrl:]]* ]]; then
     for ((i = 0; i < ${#s}; i++)); do
       c=${s:i:1}
-      [[ $c == [[:cntrl:]] ]] && printf -v c '\\x%02x' "'$c"
+      [[ $c != [[:cntrl:]] ]] || printf -v c '\\x%02x' "'$c"
       out+=$c
     done
     s=$out
@@ -87,18 +87,36 @@ tsv_unesc() {
   printf '%b' "$s"
 }
 
-# record LINE...: print the fields as one record, each escaped
+# record FIELD...: the fields as one record, each escaped
 record() {
   local f out= sep=
-  for f; do out+=$sep$(tsv_esc "$f") sep=$'\t'; done
+  for f; do
+    if [[ $f == *[[:cntrl:]\\]* ]]; then f=$(tsv_esc "$f"); fi
+    out+=$sep$f sep=$'\t'
+  done
   printf '%s\n' "$out"
 }
 
-# ids_from_input: the first field of each record on stdin, unless ARGS holds ids
+# shq WORD...: the words quoted for sh and joined by spaces; eval "words=($line)" reads them back
+shq() {
+  local w out= sep=
+  for w; do
+    if [[ $w =~ ^[A-Za-z0-9_./=:,@%+-]+$ ]]; then out+=$sep$w; else out+="$sep'${w//\'/\'\\\'\'}'"; fi
+    sep=' '
+  done
+  printf '%s\n' "$out"
+}
+
+# input_ids: the ids in ARGS, or else the first field of each record on stdin
 input_ids() {
   if [ ${#ARGS[@]} -gt 0 ]; then printf '%s\n' "${ARGS[@]}"; return; fi
-  [ -t 0 ] && return 0
-  cut -f1 | grep -v '^$' || true
+  [ ! -t 0 ] || return 0
+  local l
+  while IFS=$'\t' read -r l _; do
+    [ -n "$l" ] || continue
+    [[ $l != *\\* ]] || l=$(tsv_unesc "$l")
+    printf '%s\n' "$l"
+  done
 }
 
 valid_id() { [[ $1 =~ ^[0-9]+(_([0-9]+|\[[0-9,%-]+\]))?$ ]]; }
@@ -124,16 +142,20 @@ state_regex() {
 # jobs_records: the records of the record file, without its header
 jobs_records() { [ -f "$JOBS" ] && tail -n +2 "$JOBS" || true; }
 
-# jobs_add: merge the records on stdin into the record file, sorted by id, under a lock beside it
+# jobs_add: merge the records on stdin into the record file, sorted by id; a recorded job keeps its record
 jobs_add() {
   mkdir -p "$STATE_DIR"
   local tmp
-  # the lock lives on the record file's filesystem, which several login nodes may share
+  # the lock lives beside the record file, on the filesystem the login nodes share
   exec 9>>"$JOBS.lock"
   flock 9
   tmp=$(mktemp "$JOBS.XXXXXX")
-  { printf '%s\n' "$JOBS_HEADER"; { jobs_records; cat; } | sort -s -u -t $'\t' -k1,1n -k2,2; } >"$tmp"
-  mv "$tmp" "$JOBS"
+  if { printf '%s\n' "$JOBS_HEADER"; { jobs_records; cat; } | sort -s -u -t $'\t' -k1,1n -k2,2; } >"$tmp"; then
+    mv "$tmp" "$JOBS"
+  else
+    rm -f "$tmp"
+    die "cannot write $JOBS"
+  fi
   exec 9>&-
 }
 
