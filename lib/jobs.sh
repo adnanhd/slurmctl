@@ -215,6 +215,8 @@ cmd_submit() {
   root=$(project_root)
   submit_parse "$@"
   [ "$SB_DRY" = 0 ] || DRY=1
+  [ "$DRY" = 1 ] || [ "$(cat "$CACHE_DIR/options.tsv" 2>/dev/null)" = "$BATCH_TABLE" ] ||
+    { mkdir -p "$CACHE_DIR" && printf '%s\n' "$BATCH_TABLE" >"$CACHE_DIR/options.tsv"; } 2>/dev/null || true
   if [ -z "$SB_FORM" ]; then submit_lines; [ -n "$SB_FORM" ] || return 0; fi
   SB_OPTS+=(${SB_EXTRA[@]+"${SB_EXTRA[@]}"})
   canon=(${SB_OPTS[@]+"${SB_OPTS[@]}"})

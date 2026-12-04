@@ -52,21 +52,20 @@ out=$("$S" update job 1234 ArrayTaskThrottle=7 2>/dev/null) && rc=0 || rc=$?
 check "a complaint of scontrol about a key it applied is no failure" test "$rc" = 0 -a "$out" = "1234	ArrayTaskThrottle	7"
 rm "$STUBS/applies" "$STUBS/update.rc" "$STUBS/update.err"
 
-"$S" throttle 1234 3 >/dev/null
-check "throttle ID N of older callers is update job ID ArrayTaskThrottle=N" has "$(grep '^scontrol update' "$STUB_LOG" | tail -1)" "JobId=1234 ArrayTaskThrottle=3"
-"$S" throttle -j 1234 8 >/dev/null
-check "throttle -j ID N too" has "$(grep '^scontrol update' "$STUB_LOG" | tail -1)" "ArrayTaskThrottle=8"
-"$S" -j 1234 throttle 9 >/dev/null
-check "and -j ID before the command" has "$(grep '^scontrol update' "$STUB_LOG" | tail -1)" "ArrayTaskThrottle=9"
-n=$(wc -l <"$STUB_LOG")
-"$S" update && rc=0 || rc=$?
-check "a bare update of older callers does nothing" test "$rc" = 0 -a "$(wc -l <"$STUB_LOG")" = "$n"
+msg=$("$S" throttle 1234 3 2>&1 >/dev/null || true)
+check "throttle names the key of update job" has "$msg" "use: slurmctl update job ID ArrayTaskThrottle=N"
+"$S" cancel -j 1234 >/dev/null 2>&1 && rc=0 || rc=$?
+check "a job id is an argument, never the value of an option" test "$rc" = 2
 msg=$("$S" status 1234 2>&1 >/dev/null || true)
 check "a removed command names its replacement" has "$msg" "use: slurmctl list jobs ID, list usage ID"
 msg=$("$S" list 2>&1 >/dev/null || true)
 check "list without a kind names the kinds" has "$msg" "give a kind: jobs, tasks"
 
 printf '%s\n' 'gpu|up|3-00:00:00|1/1/0/2|1/1/0/2' 'cpu|up|1-00:00:00|1/1/0/2|1/1/0/2' >"$STUBS/sinfo.out"
+"$S" list partitions >/dev/null
+check "a dry run leaves the option table of the batch command uncached" test -z "$("$S" submit --dry-run -- true >/dev/null; "$S" complete -- submit --par)"
+echo 4300 >"$STUBS/sbatch.out"
+"$S" submit -- true >/dev/null
 same "update job completes a key" "Partition=" "$("$S" complete -- update job 1234 Part)"
 same "and its value from list partitions" "Partition=cpu Partition=gpu" "$("$S" complete -- update job 1234 Partition= | sort | tr '\n' ' ' | sed 's/ $//')"
 same "submit completes the options of the batch command" "--parsable --partition=" "$("$S" complete -- submit --par | tr '\n' ' ' | sed 's/ $//')"

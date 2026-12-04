@@ -5,13 +5,14 @@ DEFAULTS=$SLURMCTL_HOME/lib/defaults.toml
 CONFIG_DIR=${SLURMCTL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/slurmctl}
 DATA_DIR=${SLURMCTL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/slurmctl}
 STATE_DIR=${SLURMCTL_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/slurmctl}
+CACHE_DIR=${SLURMCTL_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/slurmctl}
 JOBS=$STATE_DIR/.jobs.tsv
 JOBS_HEADER=$'id\tcluster\tsubmitted\tproject\tworkdir\tcommit\tbranch\tremote\tout\terr\targv'
 TAB=$'\t'
 DRY=0
 declare -A CONF=() ORIGIN=() OPT=()
 ARGS=()
-JOB_ARGS=()
+CACHED=
 
 say() { printf 'slurmctl: %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
@@ -193,7 +194,6 @@ parse_args() {
   while [ $# -gt 0 ]; do
     case $1 in
       --) shift; ARGS+=("$@"); break ;;
-      -j | --job) [ $# -ge 2 ] || usage_error "$cmd: $1 needs a job id"; ARGS+=("$2"); shift ;;
       --*=*)
         sp=${1%%=*}
         [ "${values[$sp]-}" = 1 ] || usage_error "$cmd: unknown option $1"
@@ -211,7 +211,6 @@ parse_args() {
     esac
     shift
   done
-  ARGS+=(${JOB_ARGS[@]+"${JOB_ARGS[@]}"})
   [ "${OPT[dry-run]-}" = 1 ] && DRY=1
   return 0
 }
@@ -264,8 +263,19 @@ man_page() {
     { print }' "$1"
 }
 
-# output HEADER...: records on stdin to stdout; on a terminal aligned under a header, states colored
+# output HEADER...: records on stdin to stdout, on a terminal aligned under a header and states colored; a list
+# command also keeps its records in the cache folder as KIND.tsv, which completion reads
 output() {
+  local tmp rc=0
+  if [ -n "$CACHED" ] && mkdir -p "$CACHE_DIR" 2>/dev/null && tmp=$(mktemp "$CACHE_DIR/.$CACHED.XXXXXX" 2>/dev/null); then
+    tee "$tmp" | show "$@" || rc=$?
+    mv -f "$tmp" "$CACHE_DIR/$CACHED.tsv" 2>/dev/null || rm -f "$tmp"
+    return $rc
+  fi
+  show "$@"
+}
+
+show() {
   if [ ! -t 1 ]; then cat; return; fi
   local head
   head=$(IFS=$'\t'; printf '%s' "$*")
@@ -302,7 +312,7 @@ complete_words() {
   [ $n -ge 0 ] || return 0
   cur=${w[n]}
   while [ $i -lt $n ]; do
-    case ${w[i]} in -C | -j | --job) i=$((i + 2)) ;; -*) i=$((i + 1)) ;; *) break ;; esac
+    case ${w[i]} in -C) i=$((i + 2)) ;; -*) i=$((i + 1)) ;; *) break ;; esac
   done
   if [ $i -ge $n ]; then
     case $cur in
@@ -323,7 +333,7 @@ complete_words() {
   fi
   if [ "$key" = submit ]; then
     # the options of the batch command and the values of submit.values; after -- or a script, files
-    batch_options
+    batch_options cached
     takes=
     while [ $i -lt $n ]; do
       prev=${w[i]} takes=
@@ -340,7 +350,7 @@ complete_words() {
     if [ -n "$meta" ]; then
       meta=$(conf "submit.values.${meta#--}")
       [ -n "$meta" ] || return 3
-      "$SLURMCTL_SELF" list "$meta" 2>/dev/null | cut -f1 | sed "s|^|$prev|" | complete_filter "$cur"
+      cached "$meta" | sed "s|^|$prev|" | complete_filter "$cur"
       return 0
     fi
     { for prev in "${!BATCH_TAKES[@]}"; do
@@ -361,8 +371,9 @@ complete_words() {
   case $key in
     "list nodes") complete_values NODE "$cur" ;;
     "list allocation") complete_values ACCOUNT "$cur" ;;
-    "remove leftovers") return 3 ;;
-    "list logs" | cat | "pack logs") complete_values LOG "$cur" ;;
+    "remove leftovers") cached leftovers | complete_filter "$cur" ;;
+    "list logs" | "pack logs") complete_values LOG "$cur" ;;
+    cat) { complete_values ID "$cur"; complete_values LOG "$cur"; } ;;
     "update job")
       if [ $n -le $i ]; then complete_values ID "$cur"; else complete_keys "$cur"; fi ;;
     "list jobs" | "list tasks" | "list settings" | "list usage" | cancel | resubmit) complete_values ID "$cur" ;;
@@ -371,17 +382,21 @@ complete_words() {
 
 complete_filter() { awk -v p="$1" 'index($0, p) == 1'; }
 
-# complete_values METAVAR WORD: the values of a metavar that start with WORD; 3 for file names
+# cached KIND [FIELD]: a field, the first by default, of the records the last `list KIND` printed
+cached() { cut -f"${2:-1}" "$CACHE_DIR/$1.tsv" 2>/dev/null || true; }
+
+# complete_values METAVAR WORD: the values of a metavar that start with WORD, from the configuration and the cache
+# of the list commands; 3 for file names
 complete_values() {
   case $1 in
     DIR | PATH) return 3 ;;
     STATE) { conf_list jobs.ended; conf_list jobs.active; printf '%s\n' active ended failed; } | sort -u ;;
-    NODESTATE) sinfo -h -o '%T' 2>/dev/null | sort -u ;;
-    PART) "$SLURMCTL_SELF" list partitions 2>/dev/null | cut -f1 ;;
-    ACCOUNT) "$SLURMCTL_SELF" list accounts 2>/dev/null | cut -f1 ;;
-    NODE) sinfo -h -N -o '%N' 2>/dev/null | sort -u ;;
-    LOG) "$SLURMCTL_SELF" list logs 2>/dev/null | cut -f1 ;;
-    ID) { squeue -u "$USER" -h -o '%i' 2>/dev/null; jobs_records | tail -n 50 | cut -f1; } | sort -u ;;
+    NODESTATE) cached nodes 3 | sed 's/[^a-z]*$//' | sort -u ;;
+    PART) cached partitions ;;
+    ACCOUNT) cached accounts ;;
+    NODE) cached nodes ;;
+    LOG) cached logs ;;
+    ID) cached jobs ;;
   esac | complete_filter "$2"
 }
 
@@ -394,7 +409,7 @@ complete_keys() {
   fi
   source=$(conf "update.values.$k")
   [ -n "$source" ] || return 0
-  "$SLURMCTL_SELF" list "$source" 2>/dev/null | cut -f1 | sed "s/^/$k=/" | complete_filter "$1"
+  cached "$source" | sed "s/^/$k=/" | complete_filter "$1"
 }
 
 cmd_list_config() {
@@ -405,11 +420,12 @@ cmd_list_config() {
     record dirs.config "$CONFIG_DIR" "${SLURMCTL_CONFIG_DIR:+SLURMCTL_CONFIG_DIR}"
     record dirs.data "$DATA_DIR" "${SLURMCTL_DATA_DIR:+SLURMCTL_DATA_DIR}"
     record dirs.state "$STATE_DIR" "${SLURMCTL_STATE_DIR:+SLURMCTL_STATE_DIR}"
+    record dirs.cache "$CACHE_DIR" "${SLURMCTL_CACHE_DIR:+SLURMCTL_CACHE_DIR}"
   } | sort | output KEY VALUE ORIGIN
 }
 
 # Old command names and the commands that replaced them, for the error a caller of an old name gets.
-REPLACED="history:list jobs|status:list jobs ID, list usage ID|util:list usage ID|nodes:list nodes|info:list nodes|jobs:list jobs|usage:list allocation|tail:cat ID|head:cat ID|less:cat ID|watch:cat -f ID|errors:cat ID.err|clean:list leftovers|clear:list leftovers|pop:list jobs|health:list config"
+REPLACED="history:list jobs|status:list jobs ID, list usage ID|util:list usage ID|nodes:list nodes|info:list nodes|jobs:list jobs|usage:list allocation|tail:cat ID|head:cat ID|less:cat ID|watch:cat -f ID|errors:cat ID.err|clean:list leftovers|clear:list leftovers|pop:list jobs|health:list config|throttle:update job ID ArrayTaskThrottle=N"
 
 # command_key VERB [KIND]: the spec's name of the command, VERB KIND or VERB; nothing when there is none
 command_key() {
@@ -427,7 +443,6 @@ main() {
       -V | --version) version; exit 0 ;;
       -n | --dry-run) DRY=1 ;;
       -C) [ $# -ge 2 ] || usage_error "-C needs a folder"; cd "$2" || usage_error "-C $2: no such folder"; shift ;;
-      -j | --job) [ $# -ge 2 ] || usage_error "$1 needs a job id"; JOB_ARGS+=("$2"); shift ;;
       -*) usage_error "unknown option $1" ;;
       *) break ;;
     esac
@@ -442,18 +457,6 @@ main() {
   load_config
   case $verb in
     complete) [ "${1-}" != -- ] || shift; complete_words "$@"; exit ;;
-    help) help; exit 0 ;;
-    # older callers: a bare update refreshed recorded states, which are now read live; throttle [-j] ID N
-    update) [ $# -gt 0 ] || exit 0 ;;
-    throttle)
-      local -a pos=()
-      local id=${JOB_ARGS[0]-}
-      while [ $# -gt 0 ]; do case $1 in -j | --job) id=${2-}; shift ;; *) pos+=("$1") ;; esac; shift; done
-      [ -n "$id" ] || [ ${#pos[@]} -ne 2 ] || { id=${pos[0]}; pos=("${pos[1]}"); }
-      [ -n "$id" ] && [ ${#pos[@]} -eq 1 ] || usage_error "throttle: use: slurmctl update job ID ArrayTaskThrottle=N"
-      JOB_ARGS=()
-      set -- job "$id" "ArrayTaskThrottle=${pos[0]}"
-      verb=update ;;
   esac
   key=$(command_key "$verb" "${1-}")
   if [ -z "$key" ]; then
@@ -464,5 +467,6 @@ main() {
     usage_error "$verb: no such command; see slurmctl --help"
   fi
   [ "$key" = "$verb" ] || shift
+  case $key in "list "*) CACHED=${key#list } ;; esac
   "cmd_${key// /_}" "$@"
 }

@@ -29,11 +29,25 @@ same "bash: the options of list nodes" "--partition --state " "$(bash_offer 'slu
 same "bash: the state groups after --state" "active " "$(bash_offer 'slurmctl list jobs --state act')"
 same "bash: global options before the verb" "--dry-run --help --version -C -V -h -n " "$(bash_offer 'slurmctl -')"
 check "bash: no Slurm command for verbs, kinds and options" test ! -s "$STUB_LOG"
-printf '1001\n1002\n' >"$STUBS/squeue.out"
-same "bash: cancel offers the queued job ids" "1001 1002 " "$(bash_offer 'slurmctl cancel ')"
+same "bash: no job ids before a list jobs" " " "$(bash_offer 'slurmctl cancel ')"
+today=$(date +%Y-%m-%d)
+printf '%s\n' "1001	PENDING	gpu	a	${today}T10:00:00	N/A	0:00		Priority	-	/w	/w/a.sh" \
+  "1002	RUNNING	gpu	b	${today}T10:00:00	${today}T10:01:00	0:10	node1	None	-	/w	/w/b.sh" >"$STUBS/squeue.out"
+"$S" list jobs --all >/dev/null
+printf '%s\n' 'gpu|up|3-00:00:00|1/1/0/2|1/1/0/2' 'cpu|up|1-00:00:00|1/1/0/2|1/1/0/2' >"$STUBS/sinfo.out"
+"$S" list partitions >/dev/null
+: >"$STUB_LOG"
+same "bash: cancel offers the ids of the last list jobs" "1001 1002 " "$(bash_offer 'slurmctl cancel ')"
+same "bash: list nodes --partition offers the partitions of the last list partitions" "cpu gpu " "$(bash_offer 'slurmctl list nodes --partition ')"
+start=$(date +%s%N)
+bash_offer 'slurmctl update job 1001 Partition=' >/dev/null
+check "bash: a completion answers within a second" test $(($(date +%s%N) - start)) -lt 1000000000
+check "bash: a completion reads the cache and calls no Slurm command" test ! -s "$STUB_LOG"
 if command -v fish >/dev/null; then
   same "fish: the verbs of the spec" "$verbs" "$(fish_offer 'slurmctl ')"
   same "fish: the options of list jobs" "--all --since --state " "$(fish_offer 'slurmctl list jobs --')"
+  same "fish: cancel offers the ids of the last list jobs" "1001 1002 " "$(fish_offer 'slurmctl cancel ')"
+  same "fish: update job offers the values of a key" "Partition=cpu Partition=gpu " "$(fish_offer 'slurmctl update job 1001 Partition=')"
 else
   echo "skip  fish: not installed"
 fi
