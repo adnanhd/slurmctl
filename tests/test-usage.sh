@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# list usage: CPU, memory, disk, network and GPU use from accounting, sstat, nvidia-smi and GPU series, with flags.
+set -u
+. "$(dirname "$0")/lib.sh"
+sandbox
+work=$(pwd -P)
+L=$XDG_STATE_HOME/slurmctl/logs
+day=$(date +%Y-%m-%d)
+# row FIELD...: a record of the 16 fields list usage asks sacct for
+row() { local IFS=$'\t'; printf '%s\n' "$*"; }
+{
+  row 7001 7001 COMPLETED 7724 16 1 07:36:47 110G "" "" "" "" "" "" cpu=16,gres/gpu=1,mem=110G,node=1 "$work"
+  row 7001.batch 7001.batch COMPLETED 7724 16 1 07:36:47 "" 19645736K 19645736K cpu=07:36:47,energy=0,fs/disk=111497,mem=19645736K energy=0,fs/disk=2730 "" "" cpu=16,gres/gpu=1,mem=110G,node=1 ""
+  row 7001.extern 7001.extern COMPLETED 7725 16 1 00:00.002 "" 0 0 cpu=00:00:00,fs/disk=7206 fs/disk=1 "" "" cpu=16 ""
+  row 7002_3 7010 RUNNING 90868 64 1 00:00:00 875G "" "" "" "" "" "" cpu=64,gres/gpu=4,mem=875G,node=1 "$work"
+  row 7002_3.batch 7010.batch RUNNING 90868 64 1 00:00:00 "" "" "" "" "" "" "" "" ""
+  row 7003 7003 PENDING 0 0 1 00:00:00 96G "" "" "" "" "" "" "" "$work"
+  row 7004 7004 COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 /elsewhere
+} >"$STUBS/sacct.out"
+printf '%s\n' "7010.batch	cpu=40-14:56:08,energy=0,fs/disk=101183,mem=29037616K	energy=0,fs/disk=2500	35187704K	5000000K" >"$STUBS/sstat.out"
+printf '%s\n' '0: 0, 10, 1000' '0: 1, 90, 3000' >"$STUBS/srun.out"
+mkdir -p "$L/$day"
+printf '%s\n' "100	-	n1	0	0	100	81559" "130	-	n1	0	0	100	81559" "160	-	n1	0	0	100	81559" \
+  "190	-	n1	0	0	100	81559" "220	-	n1	0	90	200	81559" >"$L/$day/7001.gpu.tsv"
+
+u=$("$S" list usage)
+same "list usage prints the allocations of this folder" "7001 7002_3 7003" "$(cut -f1 <<<"$u" | tr '\n' ' ' | sed 's/ $//')"
+same "an ended job: CPU share, memory, disk and its GPU series, with flags" \
+  "7001	COMPLETED	02:08:44	16	0.22	118111600640	20117233664	20117233664	118703	2731	-	1	0.18	209715200	cpu-low,mem-low,gpu-low,gpu-spike" \
+  "$(grep '^7001	' <<<"$u")"
+same "a running job reads sstat" \
+  "7002_3	RUNNING	1-01:14:28	64	0.60	939524096000	36032208896	5120000000	101183	2500	-	4	-	-	mem-low,mem-spike" \
+  "$(grep '^7002_3	' <<<"$u")"
+same "a pending job has no use yet" "7003	PENDING	00:00:00	0	-	103079215104	-	-	-	-	-	0	-	-	-" "$(grep '^7003	' <<<"$u")"
+check "list usage without --gpu runs no step on a job" not_called srun
+g=$("$S" list usage --gpu 7002_3)
+same "--gpu samples the GPUs of a running job" "4	0.50	4194304000" "$(cut -f12-14 <<<"$g")"
+check "--gpu runs nvidia-smi in a step that overlaps the job" has "$(grep '^srun' "$STUB_LOG")" "srun --overlap --jobid=7010 --nodes=1"
+same "list usage ID keeps that job" "7004" "$("$S" list usage 7004 | cut -f1)"
+mkdir -p "$XDG_CONFIG_HOME/slurmctl"
+printf '[usage]\ncpu_low = ""\nmin_elapsed = 8000\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"
+same "an empty threshold turns its flag off; a short job gets no flag" "-	mem-low,mem-spike" \
+  "$("$S" list usage 7001 7002_3 | cut -f15 | tr '\n' '\t' | sed 's/\t$//')"
+finish

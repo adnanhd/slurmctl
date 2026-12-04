@@ -203,15 +203,20 @@ reads these records, skips keys outside \fBupdate.keys\fR and values that equal 
 records it changed.
 .TP
 .B list usage
-id, state, elapsed time, CPUs, CPU use (share of the CPUs' time), requested memory, peak memory, average
-memory, disk read, disk written, network (the \fBic/ofed\fR TRES), GPUs, GPU use, GPU memory, flags.
-Sizes are in bytes.
-Running jobs are read with \fBsstat\fR, ended ones with \fBsacct\fR.
-GPU use comes from the job's \fI<job>.gpu.tsv\fR, or with \fB\-\-gpu\fR from
+id (\fIJOB\fR or \fIJOB\fR_\fITASK\fR), state, elapsed time, CPUs, CPU use (the share of the CPUs' time the job
+used), requested memory, peak memory, average memory, disk read, disk written, network, GPUs, GPU use (a share),
+GPU memory, flags; sizes in bytes, \fB\-\fR where nothing is known.
+Without ids, the jobs of the project that accounting holds since \fBjobs.since\fR.
+Running jobs are read with \fBsstat\fR, ended ones with \fBsacct\fR, all steps summed.
+Memory is the largest of a job's steps as Slurm reports it, the average across its tasks; disk is the
+\fBfs/disk\fR TRES and network the \fBic/ofed\fR TRES, where the cluster accounts them.
+GPU use comes from the job's \fI<job>.gpu.tsv\fR, from the \fBgres/gpuutil\fR and \fBgres/gpumem\fR TRES where
+they are accounted, or with \fB\-\-gpu\fR from one sample of
 \fBsrun \-\-overlap \-\-jobid\fR \fIID\fR \fBnvidia\-smi\fR on each node of a running job.
 The flags are \fBcpu\-low\fR, \fBmem\-low\fR and \fBgpu\-low\fR below \fBusage.cpu_low\fR, \fBusage.mem_low\fR
-and \fBusage.gpu_low\fR, and \fBmem\-spike\fR and \fBgpu\-spike\fR when the peak exceeds \fBusage.spike\fR
-times the average; a job that has run less than \fBusage.min_elapsed\fR seconds gets none.
+(of the requested memory) and \fBusage.gpu_low\fR, and \fBmem\-spike\fR and \fBgpu\-spike\fR when the peak
+exceeds \fBusage.spike\fR times the average; a job that has run less than \fBusage.min_elapsed\fR seconds gets
+none.
 Slurm keeps no count of the files a job creates; the quota of the filesystem is in
 .BR "list allocation" .
 .TP
