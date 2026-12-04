@@ -41,7 +41,7 @@ cat >"$SANDBOX/bin/sacctmgr" <<'EOF'
 case " $* " in
   *" format=qos "*) echo 'romer,romer-short' ;;
   *" format=account "*) echo 'romer' ;;
-  *" format=account,qos "*) echo 'romer|romer,romer-short' ;;
+  *" format=account,partition,qos "*) echo 'romer||romer,romer-short' ;;
   *" format=account,cluster "*) echo 'romer|cuda' ;;
   *" show qos "*) printf '%s\n' 'romer|2000|||cpu=1024|||' 'romer-short|50|06:00:00||cpu=1024|||' ;;
 esac
@@ -71,6 +71,8 @@ ClusterName=cuda Account=romer UserName= Partition= Priority=0 ID=42
     Comment=(null)
 ClusterName=cuda Account=romer UserName=alice(11435) Partition= Priority=0 ID=174
     GrpTRES=cpu=256(512),mem=N(5171200),gres/gpu=N(32)
+ClusterName=cuda Account=romer UserName=bob(15726) Partition= Priority=0 ID=175
+    GrpTRES=cpu=N(5)
 EOF
 cat >"$STUBS/qos.out" <<'EOF'
 Current Association Manager state
@@ -92,42 +94,55 @@ QOS=romer(14)
       bob(15726)
         MaxTRESPU=cpu=N(0)
       alice(11435)
-        MaxJobsPU=N(3)
+        MaxJobsPU=N(3) MaxSubmitJobsPU=100(97)
         MaxTRESPU=cpu=N(192),gres/gpu=N(12)
 EOF
 cat >"$SANDBOX/bin/scontrol" <<'EOF'
 #!/usr/bin/env bash
 { printf 'scontrol'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
-case " $* " in *" flags=assoc "*) cat "$STUBS/assoc.out" ;; *" flags=qos "*) cat "$STUBS/qos.out" ;; *) cat "$STUBS/scontrol.out" ;; esac
+case " $* " in
+  *" flags=assoc "*) cat "$STUBS/assoc.out" ;;
+  *" flags=qos "*) cat "$STUBS/qos.out" ;;
+  *" show partition "*) cat "$STUBS/partitions.out" ;;
+  *" show config "*) printf '%s\n' 'ClusterName             = cuda' 'MaxArraySize            = 100' ;;
+  *) cat "$STUBS/scontrol.out" ;;
+esac
 EOF
 chmod +x "$SANDBOX/bin/scontrol"
 printf '%s\n' 'Disk quotas for grp alice (gid 11435):' '/arf/a/very/long/mount/point' \
   '                1827411456*  2097152000 2147483648       -  772132  1000000 1200000       -' >"$STUBS/lfs.out"
+printf '%s\n' 'PartitionName=gpu AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL Default=YES QoS=N/A State=UP' \
+  'PartitionName=cpu AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL DenyQos=romer-short QoS=part-cpu State=UP' \
+  'PartitionName=lab AllowGroups=nobody-here AllowAccounts=ALL AllowQos=ALL QoS=N/A State=UP' \
+  'PartitionName=other AllowGroups=ALL AllowAccounts=zbudak AllowQos=ALL QoS=N/A State=UP' >"$STUBS/partitions.out"
 alloc=$("$S" list allocation)
-same "list allocation prints each limit of the account with its use" \
-  "romer	GrpJobs	jobs	34	-
-romer	GrpJobsAccrue	jobs	6	-
-romer	GrpSubmitJobs	jobs	85	400
-romer	GrpWall	wall	27695689.53	-
-romer	GrpTRES	cpu	992	2048
-romer	GrpTRES	mem	11172608	-
-romer	GrpTRES	gres/gpu	62	-
-romer	GrpTRESMins	cpu	575953916	-
-romer	GrpTRESMins	mem	5365626810437	-
-romer	GrpTRESMins	gres/gpu	37109975	-" "$(grep '^romer	' <<<"$alloc")"
-same "the user's association is ACCOUNT/USER" "romer/alice	GrpTRES	cpu	512	256" "$(grep '^romer/alice	GrpTRES	cpu' <<<"$alloc")"
+same "list allocation prints each limit of the account with its use and what is free" \
+  "romer	GrpJobs	jobs	34	-	-
+romer	GrpJobsAccrue	jobs	6	-	-
+romer	GrpSubmitJobs	jobs	85	400	315
+romer	GrpWall	wall	27695689.53	-	-
+romer	GrpTRES	cpu	992	2048	1056
+romer	GrpTRES	mem	11172608	-	-
+romer	GrpTRES	gres/gpu	62	-	-
+romer	GrpTRESMins	cpu	575953916	-	-
+romer	GrpTRESMins	mem	5365626810437	-	-
+romer	GrpTRESMins	gres/gpu	37109975	-	-" "$(grep '^romer	' <<<"$alloc")"
+same "the user's association is ACCOUNT/USER, over its limit when lowered" "romer/alice	GrpTRES	cpu	512	256	-256" "$(grep '^romer/alice	GrpTRES	cpu' <<<"$alloc")"
 same "a QOS keeps its own limits, the account's and the user's" \
-  "qos:romer/romer	MaxTRESPA	cpu	304	1024
-qos:romer/alice	MaxTRESPU	cpu	192	-" "$(grep -E '^qos:romer/(romer|alice)	MaxTRES..	cpu' <<<"$alloc")"
+  "qos:romer/romer	MaxTRESPA	cpu	304	1024	720
+qos:romer/alice	MaxTRESPU	cpu	192	-	-" "$(grep -E '^qos:romer/(romer|alice)	MaxTRES..	cpu' <<<"$alloc")"
 check "a QOS leaves out other accounts and users" test "$(grep -c 'zbudak\|bob' <<<"$alloc")" = 0
-check "list allocation asks for the user's association" has "$(grep 'flags=assoc' "$STUB_LOG" | tail -1)" "accounts=romer users=alice"
+same "each account, partition and QOS the user may submit to has its free job slots under the tightest limit" \
+  "romer/cpu/romer	submit	jobs	97	100	3
+romer/gpu/romer	submit	jobs	97	100	3
+romer/gpu/romer-short	submit	jobs	85	400	315" "$(grep '	submit	' <<<"$alloc" | sort)"
+same "the largest array the cluster takes" "cuda	MaxArraySize	tasks	-	100	-" "$(grep MaxArraySize <<<"$alloc")"
 check "without allocation.quota no quota is read" not_called lfs
 printf '[allocation]\nquota = "/arf/a/very/long/mount/point"\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"
 same "allocation.quota adds the group quota of each filesystem" \
-  "/arf/a/very/long/mount/point:$(id -gn)	quota	bytes	1871269330944	2147483648000
-/arf/a/very/long/mount/point:$(id -gn)	limit	bytes	1871269330944	2199023255552
-/arf/a/very/long/mount/point:$(id -gn)	quota	files	772132	1000000
-/arf/a/very/long/mount/point:$(id -gn)	limit	files	772132	1200000" "$("$S" list allocation | grep '^/arf')"
-"$S" list allocation --users >/dev/null
-check "--users asks for every user of the account" test "$(grep 'flags=assoc' "$STUB_LOG" | tail -1 | grep -c users=)" = 0
+  "/arf/a/very/long/mount/point:$(id -gn)	quota	bytes	1871269330944	2147483648000	276214317056
+/arf/a/very/long/mount/point:$(id -gn)	limit	bytes	1871269330944	2199023255552	327753924608
+/arf/a/very/long/mount/point:$(id -gn)	quota	files	772132	1000000	227868
+/arf/a/very/long/mount/point:$(id -gn)	limit	files	772132	1200000	427868" "$("$S" list allocation | grep '^/arf')"
+same "--users adds the association of every user" "romer/bob	GrpTRES	cpu	5	-	-" "$("$S" list allocation --users | grep '^romer/bob')"
 finish
