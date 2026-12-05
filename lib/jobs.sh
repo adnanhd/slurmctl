@@ -352,7 +352,7 @@ cmd_resubmit() {
 # jobs_table jobs|tasks: the records of list jobs or list tasks for OPT and ARGS, from the record file, squeue and sacct
 jobs_table() {
   local mode=$1 root since= ids= a
-  local -a acct=(sacct -X -n -P "--delimiter=$TAB" -o JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason,ExitCode,WorkDir,SubmitLine)
+  local -a acct=(sacct -X -n -P "--delimiter=$TAB" -o JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason,ExitCode,WorkDir,SubmitLine,End)
   root=$(project_root)
   if [ ${#ARGS[@]} -gt 0 ]; then
     for a in "${ARGS[@]}"; do valid_id "$a" || usage_error "list $mode: not a job id: $a"; done
@@ -366,7 +366,7 @@ jobs_table() {
   [ -z "${OPT[state]-}" ] || check_states "list $mode" "${OPT[state]}"
   {
     jobs_records | sed 's/^/R\t/'
-    squeue -u "$USER" -h -r -o "%F_%K$TAB%T$TAB%P$TAB%j$TAB%V$TAB%S$TAB%M$TAB%N$TAB%r$TAB-$TAB%Z$TAB%o" | sed 's/^/Q\t/' ||
+    squeue -u "$USER" -h -r -o "%F_%K$TAB%T$TAB%P$TAB%j$TAB%V$TAB%S$TAB%M$TAB%N$TAB%r$TAB-$TAB%Z$TAB%o$TAB-" | sed 's/^/Q\t/' ||
       say "squeue failed; queued jobs are missing"
     "${acct[@]}" | sed 's/^/A\t/' || say "sacct failed; ended jobs are missing"
   } | awk -F'\t' -v OFS='\t' -v mode="$mode" -v root="$root" -v all="${OPT[all]-}" -v ids="$ids" \
@@ -382,7 +382,7 @@ jobs_table() {
       k = job SUBSEP tk
       if (k in seen) return
       seen[k] = 1; K[++nk] = k; J[nk] = job; T[nk] = tk; S[nk] = st; P[nk] = $4; N[nk] = $5; SU[nk] = t($6)
-      ST[nk] = t($7); E[nk] = $8; ND[nk] = dash($9); R[nk] = dash($10); X[nk] = dash($11)
+      ST[nk] = t($7); E[nk] = $8; ND[nk] = dash($9); R[nk] = dash($10); X[nk] = dash($11); EN[nk] = t($14)
       if (!(job in first)) { first[job] = nk; order[++nj] = job }
     }
     BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) { split(a[i], p, "_"); want[p[1]] = 1; if (2 in p) wtask[p[1] SUBSEP p[2]] = 1; else wjob[p[1]] = 1 } }
@@ -401,7 +401,7 @@ jobs_table() {
       for (i = 1; i <= nk; i++) {
         if (mode == "tasks") {
           if (n && !(J[i] in wjob) && !((J[i] SUBSEP T[i]) in wtask)) continue
-          print (T[i] == "-" ? J[i] : J[i] "_" T[i]), S[i], ST[i], E[i], ND[i], R[i], X[i]
+          print (T[i] == "-" ? J[i] : J[i] "_" T[i]), S[i], ST[i], E[i], ND[i], R[i], X[i], EN[i]
           continue
         }
         j = J[i]; c[j]++; if (T[i] != "-") arr[j] = 1
@@ -452,7 +452,7 @@ cmd_list_tasks() {
   parse_args "list tasks" "$@"
   local rows
   rows=$(jobs_table tasks)
-  state_rows "$rows" | output ID STATE START ELAPSED NODES REASON EXIT
+  state_rows "$rows" | output ID STATE START ELAPSED NODES REASON EXIT END
   missing_ids "list tasks" "$rows"
 }
 

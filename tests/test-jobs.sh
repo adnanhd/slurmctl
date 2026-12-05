@@ -105,20 +105,20 @@ done
 check "40 random word lists survive shq and eval" test "$bad" = 0
 
 # queue and accounting: an array 4242 with a task per state, a cancelled job 4300 and a job 5000 of another folder
-printf '%s\n' "4242_2	RUNNING	gpu	sweep	${today}T10:00:00	${today}T10:05:00	1:00	node1	None	-	$work	$work/run.slurm" \
-  "4242_3	PENDING	gpu	sweep	${today}T10:00:00	${today}T12:00:00	0:00		Priority	-	$work	$work/run.slurm" \
-  "5000_N/A	PENDING	cpu	other	${today}T09:00:00	N/A	0:00		Resources	-	/elsewhere	/elsewhere/x.sh" >"$STUBS/squeue.out"
+printf '%s\n' "4242_2	RUNNING	gpu	sweep	${today}T10:00:00	${today}T10:05:00	1:00	node1	None	-	$work	$work/run.slurm	-" \
+  "4242_3	PENDING	gpu	sweep	${today}T10:00:00	${today}T12:00:00	0:00		Priority	-	$work	$work/run.slurm	-" \
+  "5000_N/A	PENDING	cpu	other	${today}T09:00:00	N/A	0:00		Resources	-	/elsewhere	/elsewhere/x.sh	-" >"$STUBS/squeue.out"
 cat >"$SANDBOX/bin/squeue" <<'EOF'
 #!/usr/bin/env bash
 { printf 'squeue'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
 case " $* " in *" %i %F "*) printf '%s\n' '4242_2 4242' '4242_3 4242' '5000 5000' '1001 1001' '1002_3 1002' ;; *) cat "$STUBS/squeue.out" ;; esac
 EOF
 chmod +x "$SANDBOX/bin/squeue"
-printf '%s\n' "4242_0	COMPLETED	gpu	sweep	${today}T10:00:00	${today}T10:01:00	00:04:00	node2	None	0:0	$work	sbatch run.slurm" \
-  "4242_1	FAILED	gpu	sweep	${today}T10:00:00	${today}T10:01:00	00:02:00	node3	None	1:0	$work	sbatch run.slurm" \
-  "4242_2	RUNNING	gpu	sweep	${today}T10:00:00	${today}T10:05:00	00:01:00	node1	None	0:0	$work	sbatch run.slurm" \
-  "4242_[3]	PENDING	gpu	sweep	${today}T10:00:00	Unknown	00:00:00	None assigned	Priority	0:0	$work	sbatch run.slurm" \
-  "4300	CANCELLED by 1	cpu	single	${today}T08:00:00	${today}T08:00:00	00:00:00	None assigned	None	0:0	$work	sbatch x.sh" >"$STUBS/sacct.tab"
+printf '%s\n' "4242_0	COMPLETED	gpu	sweep	${today}T10:00:00	${today}T10:01:00	00:04:00	node2	None	0:0	$work	sbatch run.slurm	${today}T10:05:00" \
+  "4242_1	FAILED	gpu	sweep	${today}T10:00:00	${today}T10:01:00	00:02:00	node3	None	1:0	$work	sbatch run.slurm	${today}T10:03:00" \
+  "4242_2	RUNNING	gpu	sweep	${today}T10:00:00	${today}T10:05:00	00:01:00	node1	None	0:0	$work	sbatch run.slurm	Unknown" \
+  "4242_[3]	PENDING	gpu	sweep	${today}T10:00:00	Unknown	00:00:00	None assigned	Priority	0:0	$work	sbatch run.slurm	Unknown" \
+  "4300	CANCELLED by 1	cpu	single	${today}T08:00:00	${today}T08:00:00	00:00:00	None assigned	None	0:0	$work	sbatch x.sh	${today}T08:00:00" >"$STUBS/sacct.tab"
 printf '%s\n' '4242_0|COMPLETED' '4242_1|FAILED' '4242_2|RUNNING' '4242_[3]|PENDING' >"$STUBS/sacct.pipe"
 cat >"$SANDBOX/bin/sacct" <<'EOF'
 #!/usr/bin/env bash
@@ -141,7 +141,9 @@ tasks=$("$S" list tasks 4242)
 same "list tasks prints each task once" "4242_0 COMPLETED|4242_1 FAILED|4242_2 RUNNING|4242_3 PENDING" \
   "$(cut -f1,2 <<<"$tasks" | tr '\t\n' ' |' | sed 's/|$//')"
 same "a pending task shows its expected start" "$today 12:00" "$(grep '^4242_3' <<<"$tasks" | cut -f3)"
-same "list tasks ID_TASK keeps that task" "4242_1	FAILED	$today 10:01	00:02:00	node3	-	1:0" "$("$S" list tasks 4242_1)"
+same "list tasks ID_TASK keeps that task" "4242_1	FAILED	$today 10:01	00:02:00	node3	-	1:0	$today 10:03" "$("$S" list tasks 4242_1)"
+same "an ended task shows its end, a running or pending one -" "$today 10:05|-|-" \
+  "$(grep -e '^4242_0' -e '^4242_2' -e '^4242_3' <<<"$tasks" | cut -f8 | paste -sd'|')"
 
 before=$(tree_sum "$XDG_STATE_HOME")
 picked=$("$S" list tasks --state pending 4242)

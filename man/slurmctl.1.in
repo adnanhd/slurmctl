@@ -110,7 +110,7 @@ neither holds, with state \fB\-\fR; with \fB\-\-all\fR, those of every project.
 .TP
 .B list tasks
 id (\fIJOB\fR_\fITASK\fR, or \fIJOB\fR for a single job), state, start, elapsed time, nodes, pending reason, exit
-code.
+code, end (\- until the task ends); start and end to the minute.
 .TP
 .B list settings
 id, key, value: every \fIKEY\fR=\fIVALUE\fR of \fBscontrol show job\fR.
