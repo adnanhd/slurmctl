@@ -115,11 +115,16 @@ known() {
 # check_states WHAT STATES: exit 2 unless each comma-separated name is a state group of the jobs settings or one of
 # their states, case aside, naming the closest
 check_states() {
-  local s k vocab
+  local s k vocab rest=$2,
   vocab=$(for k in "${!CONF[@]}"; do
       [[ $k != jobs.* || ! ${CONF[$k]} =~ ^[A-Z_,]+$ ]] || { echo "${k#jobs.}"; tr ',' '\n' <<<"${CONF[$k]}"; }
     done | sort -u)
-  for s in ${2//,/ }; do grep -qixF -- "$s" <<<"$vocab" || usage_error "$1: no state $s$(nearest "$s" <<<"$vocab")"; done
+  while [ -n "$rest" ]; do
+    s=${rest%%,*} rest=${rest#*,}
+    [ -n "$s" ] || continue
+    S=$s awk 'BEGIN { s = tolower(ENVIRON["S"]) } tolower($0) == s { f = 1; exit } END { exit !f }' <<<"$vocab" ||
+      usage_error "$1: no state $s$(nearest "$s" <<<"$vocab")"
+  done
 }
 
 # missing_ids WHAT ROWS: status 1 after an error for each id of ARGS that no row of ROWS is, or is a task or the job of
@@ -248,16 +253,21 @@ cluster_name() {
   printf '%s' "$CLUSTER"
 }
 
-# state_regex STATES: an anchored regex for comma-separated state names and the groups of the jobs settings
-state_regex() {
-  local s out= sep= group
-  for s in ${1//,/ }; do
+# state_words STATES: the Slurm states of comma-separated state names and groups of the jobs settings, comma-separated
+state_words() {
+  local s out= group rest=$1,
+  while [ -n "$rest" ]; do
+    s=${rest%%,*} rest=${rest#*,}
+    [ -n "$s" ] || continue
     group=$(conf "jobs.${s,,}")
     if [[ $group =~ ^[A-Z_,]+$ ]]; then s=$group; else s=${s^^}; fi
-    out+=$sep${s//,/|} sep='|'
+    out+=${out:+,}$s
   done
-  printf '^(%s)' "$out"
+  printf '%s' "$out"
 }
+
+# state_regex STATES: an anchored regex for the state_words of STATES
+state_regex() { local w; w=$(state_words "$1"); printf '^(%s)' "${w//,/|}"; }
 
 # jobs_records: the records of the record file, without its header
 jobs_records() { [ -f "$JOBS" ] && tail -n +2 "$JOBS" || true; }
@@ -438,9 +448,9 @@ complete_words() {
     return 0
   fi
   verb=${w[i]} i=$((i + 1))
-  if VERB=$verb awk -F'\t' '$1 == "cmd" && $2 ~ ("^" ENVIRON["VERB"] " ") { f = 1 } END { exit !f }' "$SPEC"; then
+  if VERB=$verb awk -F'\t' '$1 == "cmd" && index($2, ENVIRON["VERB"] " ") == 1 { f = 1 } END { exit !f }' "$SPEC"; then
     if [ $i -ge $n ]; then
-      VERB=$verb awk -F'\t' '$1 == "cmd" && $2 ~ ("^" ENVIRON["VERB"] " ") { split($2, c, " "); print c[2] }' "$SPEC" |
+      VERB=$verb awk -F'\t' '$1 == "cmd" && index($2, ENVIRON["VERB"] " ") == 1 { split($2, c, " "); print c[2] }' "$SPEC" |
         complete_filter "$cur"
       return 0
     fi
@@ -467,7 +477,7 @@ complete_words() {
     if [ -n "$meta" ]; then
       meta=$(conf "submit.values.${meta#--}")
       [ -n "$meta" ] || return 3
-      cached "$meta" | sed "s|^|$prev|" | complete_filter "$cur"
+      cached "$meta" | prefixed "$prev" | complete_filter "$cur"
       return 0
     fi
     { for prev in "${!BATCH_TAKES[@]}"; do
@@ -479,7 +489,7 @@ complete_words() {
     prev=${w[n - 1]}
     takes=$(spec_options "$key" | PREV=$prev awk -F'\t' '$1 "" == ENVIRON["PREV"] "" { print $3 }')
     if [ "$takes" = 1 ]; then
-      meta=$(PREV=$prev awk -F'\t' '$1 == "opt" && (" " $2 " ") ~ (" " ENVIRON["PREV"] " ") { print $3 }' "$SPEC")
+      meta=$(PREV=$prev awk -F'\t' '$1 == "opt" && index(" " $2 " ", " " ENVIRON["PREV"] " ") { print $3 }' "$SPEC")
       complete_values "$meta" "$cur"
       return
     fi
@@ -498,6 +508,9 @@ complete_words() {
 }
 
 complete_filter() { PREFIX=$1 awk 'index($0, ENVIRON["PREFIX"]) == 1'; }
+
+# prefixed TEXT: each line of stdin after TEXT
+prefixed() { PREFIX=$1 awk '{ print ENVIRON["PREFIX"] $0 }'; }
 
 # cached KIND [FIELD]: a field, the first by default, of the records the last `list KIND` printed
 cached() { cut -f"${2:-1}" "$CACHE_DIR/$1.tsv" 2>/dev/null || true; }
@@ -526,7 +539,7 @@ complete_keys() {
   fi
   source=$(conf "update.values.$k")
   [ -n "$source" ] || return 0
-  cached "$source" | sed "s/^/$k=/" | complete_filter "$1"
+  cached "$source" | prefixed "$k=" | complete_filter "$1"
 }
 
 cmd_list_config() {
@@ -578,7 +591,7 @@ main() {
   esac
   key=$(command_key "$verb" "${1-}")
   if [ -z "$key" ]; then
-    a=$(VERB=$verb awk -F'\t' '$1 == "cmd" && $2 ~ ("^" ENVIRON["VERB"] " ") { split($2, c, " "); printf "%s%s", s, c[2]; s = ", " }' "$SPEC")
+    a=$(VERB=$verb awk -F'\t' '$1 == "cmd" && index($2, ENVIRON["VERB"] " ") == 1 { split($2, c, " "); printf "%s%s", s, c[2]; s = ", " }' "$SPEC")
     if [ -n "$a" ]; then
       case ${1-} in "" | -*) usage_error "$verb: give a kind: $a" ;; esac
       usage_error "$verb: no kind $1$(tr -d ' ' <<<"$a" | tr ',' '\n' | nearest "$1")"

@@ -437,10 +437,13 @@ jobs_table() {
     }' | sort -s -t "$TAB" -k1,1V
 }
 
-# state_rows ROWS: the rows whose second field is a state of --state, all without it
+# state_rows ROWS: the rows whose second field starts with a state of --state, all without it
 state_rows() {
   [ -n "$1" ] || return 0
-  if [ -z "${OPT[state]-}" ]; then printf '%s\n' "$1"; else awk -F'\t' -v re="$(state_regex "${OPT[state]}")" '$2 ~ re' <<<"$1"; fi
+  if [ -z "${OPT[state]-}" ]; then printf '%s\n' "$1"; return; fi
+  STATES=$(state_words "${OPT[state]}") awk -F'\t' '
+    BEGIN { n = split(ENVIRON["STATES"], s, ",") }
+    { for (i = 1; i <= n; i++) if (index($2, s[i]) == 1) { print; next } }' <<<"$1"
 }
 
 cmd_list_jobs() {
