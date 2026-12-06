@@ -74,7 +74,8 @@ list_kinds() { awk -F'\t' '$1 == "cmd" && $2 ~ /^list / { print substr($2, 6) }'
 
 # closest WORD: the line on stdin nearest to WORD in edit distance, case aside
 closest() {
-  awk -v w="$1" '
+  WORD=$1 awk '
+    BEGIN { w = ENVIRON["WORD"] }
     function lev(a, b,   la, lb, i, j, d, x, y) {
       a = tolower(a); b = tolower(b); la = length(a); lb = length(b)
       for (j = 0; j <= lb; j++) d[0, j] = j
@@ -137,7 +138,8 @@ check_known() { known "$2" "$3" || usage_error "$1: no $3 in list $2$(cached "$2
 
 # hosts LIST: the names of a Slurm host list such as a[1-3,05],b, one per line
 hosts() {
-  awk -v s="$1" 'BEGIN {
+  LIST=$1 awk 'BEGIN {
+    s = ENVIRON["LIST"]
     while (s != "") {
       if (match(s, /^[^,[]*\[[^]]*\][^,]*/)) { item = substr(s, 1, RLENGTH); s = substr(s, RLENGTH + 2) }
       else { item = s; sub(/,.*/, "", item); s = index(s, ",") ? substr(s, index(s, ",") + 1) : "" }
@@ -279,7 +281,8 @@ jobs_add() {
 
 # spec_options COMMAND: SPELLING TAB NAME TAB TAKES_VALUE for each option the command's synopsis lists
 spec_options() {
-  awk -F'\t' -v cmd="$1" '
+  CMD=$1 awk -F'\t' '
+    BEGIN { cmd = ENVIRON["CMD"] }
     $1 == "cmd" && $2 == cmd {
       s = $3
       while (match(s, /\[-[-A-Za-z]+( [A-Z][A-Z]*)?\]/)) {
@@ -435,9 +438,10 @@ complete_words() {
     return 0
   fi
   verb=${w[i]} i=$((i + 1))
-  if awk -F'\t' -v v="$verb" '$1 == "cmd" && $2 ~ ("^" v " ") { f = 1 } END { exit !f }' "$SPEC"; then
+  if VERB=$verb awk -F'\t' '$1 == "cmd" && $2 ~ ("^" ENVIRON["VERB"] " ") { f = 1 } END { exit !f }' "$SPEC"; then
     if [ $i -ge $n ]; then
-      awk -F'\t' -v v="$verb" '$1 == "cmd" && $2 ~ ("^" v " ") { split($2, c, " "); print c[2] }' "$SPEC" | complete_filter "$cur"
+      VERB=$verb awk -F'\t' '$1 == "cmd" && $2 ~ ("^" ENVIRON["VERB"] " ") { split($2, c, " "); print c[2] }' "$SPEC" |
+        complete_filter "$cur"
       return 0
     fi
     key="$verb ${w[i]}" i=$((i + 1))
@@ -473,9 +477,9 @@ complete_words() {
   fi
   if [ $n -gt $i ]; then
     prev=${w[n - 1]}
-    takes=$(spec_options "$key" | awk -F'\t' -v p="$prev" '$1 == p { print $3 }')
+    takes=$(spec_options "$key" | PREV=$prev awk -F'\t' '$1 "" == ENVIRON["PREV"] "" { print $3 }')
     if [ "$takes" = 1 ]; then
-      meta=$(awk -F'\t' -v p="$prev" '$1 == "opt" && (" " $2 " ") ~ (" " p " ") { print $3 }' "$SPEC")
+      meta=$(PREV=$prev awk -F'\t' '$1 == "opt" && (" " $2 " ") ~ (" " ENVIRON["PREV"] " ") { print $3 }' "$SPEC")
       complete_values "$meta" "$cur"
       return
     fi
@@ -493,7 +497,7 @@ complete_words() {
   esac
 }
 
-complete_filter() { awk -v p="$1" 'index($0, p) == 1'; }
+complete_filter() { PREFIX=$1 awk 'index($0, ENVIRON["PREFIX"]) == 1'; }
 
 # cached KIND [FIELD]: a field, the first by default, of the records the last `list KIND` printed
 cached() { cut -f"${2:-1}" "$CACHE_DIR/$1.tsv" 2>/dev/null || true; }
@@ -542,7 +546,8 @@ REPLACED="history:list jobs|status:list jobs ID, list usage ID|util:list usage I
 
 # command_key VERB [KIND]: the spec's name of the command, VERB KIND or VERB; nothing when there is none
 command_key() {
-  awk -F'\t' -v v="$1" -v k="${2-}" '
+  VERB=$1 KIND=${2-} awk -F'\t' '
+    BEGIN { v = ENVIRON["VERB"]; k = ENVIRON["KIND"] }
     $1 == "cmd" && $2 == v " " k { two = $2 }
     $1 == "cmd" && $2 == v { one = $2 }
     END { if (two != "") print two; else if (one != "") print one }' "$SPEC"
@@ -573,12 +578,12 @@ main() {
   esac
   key=$(command_key "$verb" "${1-}")
   if [ -z "$key" ]; then
-    a=$(awk -F'\t' -v v="$verb" '$1 == "cmd" && $2 ~ ("^" v " ") { split($2, c, " "); printf "%s%s", s, c[2]; s = ", " }' "$SPEC")
+    a=$(VERB=$verb awk -F'\t' '$1 == "cmd" && $2 ~ ("^" ENVIRON["VERB"] " ") { split($2, c, " "); printf "%s%s", s, c[2]; s = ", " }' "$SPEC")
     if [ -n "$a" ]; then
       case ${1-} in "" | -*) usage_error "$verb: give a kind: $a" ;; esac
       usage_error "$verb: no kind $1$(tr -d ' ' <<<"$a" | tr ',' '\n' | nearest "$1")"
     fi
-    a=$(tr '|' '\n' <<<"$REPLACED" | awk -F: -v v="$verb" '$1 == v { print $2 }')
+    a=$(tr '|' '\n' <<<"$REPLACED" | VERB=$verb awk -F: '$1 == ENVIRON["VERB"] { print $2 }')
     [ -z "$a" ] || usage_error "$verb: no such command; use: slurmctl $a"
     usage_error "$verb: no such command$(awk -F'\t' '$1 == "cmd" { split($2, c, " "); print c[1] }' "$SPEC" | sort -u | nearest "$verb")"
   fi

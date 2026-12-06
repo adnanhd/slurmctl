@@ -34,12 +34,15 @@ cmd_list_usage() {
   fi
   acct=$("${q[@]}") || die "list usage: sacct failed"
   # the allocations of the ids, or of this project, with their steps
-  acct=$({ jobs_records | sed 's/^/R\t/'; [ -z "$acct" ] || sed 's/^/A\t/' <<<"$acct"; } | awk -F'\t' -v root="$root" -v ids="${ARGS[*]-}" '
-    BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) if (a[i] ~ /_/) task[a[i]] = 1; else job[a[i]] = 1 }
+  acct=$({ jobs_records | sed 's/^/R\t/'; [ -z "$acct" ] || sed 's/^/A\t/' <<<"$acct"; } |
+    ROOT=$root REC_ROOT=$(tsv_esc "$root") awk -F'\t' -v ids="${ARGS[*]-}" '
+    # the path of this project, and that path as the record file holds it, escaped
+    BEGIN { root = ENVIRON["ROOT"]; rec_root = ENVIRON["REC_ROOT"]
+            n = split(ids, a, " "); for (i = 1; i <= n; i++) if (a[i] ~ /_/) task[a[i]] = 1; else job[a[i]] = 1 }
     $1 == "R" { proj[$2] = $5; next }
     { alloc = $2; sub(/\..*/, "", alloc); master = alloc; sub(/_.*/, "", master)
       if (n) { if (!(master in job) && !(alloc in task)) next }
-      else { if (!(alloc in sel)) sel[alloc] = (proj[master] "" == root "" || $17 "" == root "" || index($17, root "/") == 1); if (!sel[alloc]) next }
+      else { if (!(alloc in sel)) sel[alloc] = (proj[master] "" == rec_root "" || $17 "" == root "" || index($17, root "/") == 1); if (!sel[alloc]) next }
       print substr($0, 3) }')
   [ -n "$acct" ] || return 0
   # KEY RAW NODES GPUS of each running allocation

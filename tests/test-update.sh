@@ -80,4 +80,11 @@ for twin in 6910e5404744:1234e5678901 100000000000:0001e0000011 012345678901:123
   printf 'JobId=1240 JobName=x Comment=%s\n' "$one" >"$STUBS/job.1240"
   same "update -n 1240 Comment=$two changes the Comment $one" "1240	Comment	$two" "$("$S" update -n 1240 "Comment=$two")"
 done
+
+# a value that holds \t or \\ is that string
+printf 'JobId=1241 JobName=x Comment=%s\n' 'x\ty' >"$STUBS/job.1241"
+same "update -n 1241 Comment=x<tab>y changes the Comment x\\ty" '1241	Comment	x\ty' "$("$S" update -n 1241 "Comment=x"$'\t'"y")"
+same "update -n 1241 Comment=x\\ty changes nothing" "" "$("$S" update -n 1241 'Comment=x\ty')"
+printf 'JobId=1241 JobName=x Comment=%s\n' 'x\\' >"$STUBS/job.1241"
+same "update -n 1241 Comment=x\\ changes the Comment x\\\\" '1241	Comment	x\\' "$("$S" update -n 1241 'Comment=x\')"
 finish

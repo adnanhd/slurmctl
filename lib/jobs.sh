@@ -14,13 +14,14 @@ history_records() {
   local key here project
   key=$(basename "$1" .slurm.log) here=$(project_root)
   # the file is named for its project's path with / as -; a job's script under that path gives the path back
-  project=$(awk -v k="$key" -v here="$here" '
+  project=$(KEY=$key HERE=$here awk '
     function key(d) { gsub(/\//, "-", d); return d }
-    BEGIN { if (key(here) == k) { print here; exit } }
+    BEGIN { k = ENVIRON["KEY"]; here = ENVIRON["HERE"]; if (key(here) == k) { print here; exit } }
     { i = index($0, "\"script\":\"/"); if (!i) next
       d = substr($0, i + 10); sub(/".*/, "", d)
       while (sub(/\/[^\/]*$/, "", d) && d != "") if (key(d) == k) { print d; exit } }' "$1")
-  awk -v cluster="$(cluster_name)" -v project="$project" '
+  CLUSTER_NAME=$(cluster_name) PROJECT=$project awk '
+    BEGIN { cluster = ENVIRON["CLUSTER_NAME"]; project = ENVIRON["PROJECT"] }
     function get(key,   i, rest, out, c) {
       i = index($0, "\"" key "\":\""); if (!i) return ""
       rest = substr($0, i + length(key) + 4); out = ""
@@ -57,8 +58,8 @@ cmd_add_jobs() {
   parse_args "add jobs" "$@"
   local new rc=0
   [ ! -t 0 ] || return 0
-  new=$(awk -F'\t' -v jobs="$JOBS" '
-    BEGIN { while ((getline l < jobs) > 0) { split(l, f, "\t"); have[f[1] "\t" f[2]] = 1 } }
+  new=$(JOBS=$JOBS awk -F'\t' '
+    BEGIN { jobs = ENVIRON["JOBS"]; while ((getline l < jobs) > 0) { split(l, f, "\t"); have[f[1] "\t" f[2]] = 1 } }
     NF != 11 || $1 !~ /^[0-9]+$/ { print "add jobs: line " NR " is not a job record" > "/dev/stderr"; bad = 1; next }
     !(($1 "\t" $2) in have) && !seen[$1 "\t" $2]++
     END { exit bad }') || rc=1
@@ -369,7 +370,7 @@ jobs_table() {
     squeue -u "$USER" -h -r -o "%F_%K$TAB%T$TAB%P$TAB%j$TAB%V$TAB%S$TAB%M$TAB%N$TAB%r$TAB-$TAB%Z$TAB%o$TAB-" | sed 's/^/Q\t/' ||
       say "squeue failed; queued jobs are missing"
     "${acct[@]}" | sed 's/^/A\t/' || say "sacct failed; ended jobs are missing"
-  } | awk -F'\t' -v OFS='\t' -v mode="$mode" -v root="$root" -v all="${OPT[all]-}" -v ids="$ids" \
+  } | ROOT=$root REC_ROOT=$(tsv_esc "$root") awk -F'\t' -v OFS='\t' -v mode="$mode" -v all="${OPT[all]-}" -v ids="$ids" \
       -v failed="$(state_regex failed)" -v active="$(state_regex active)" -v since="$(tr T ' ' <<<"${since:0:16}")" '
     function t(s) { if (s ~ /^(|N\/A|Unknown|None|\(null\))$/) return "-"; sub(/T/, " ", s); return substr(s, 1, 16) }
     function secs(e,   d, n, p) {
@@ -385,12 +386,14 @@ jobs_table() {
       ST[nk] = t($7); E[nk] = $8; ND[nk] = dash($9); R[nk] = dash($10); X[nk] = dash($11); EN[nk] = t($14)
       if (!(job in first)) { first[job] = nk; order[++nj] = job }
     }
-    BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) { split(a[i], p, "_"); want[p[1]] = 1; if (2 in p) wtask[p[1] SUBSEP p[2]] = 1; else wjob[p[1]] = 1 } }
+    # the path of this project, and that path as the record file holds it, escaped
+    BEGIN { root = ENVIRON["ROOT"]; rec_root = ENVIRON["REC_ROOT"]
+            n = split(ids, a, " "); for (i = 1; i <= n; i++) { split(a[i], p, "_"); want[p[1]] = 1; if (2 in p) wtask[p[1] SUBSEP p[2]] = 1; else wjob[p[1]] = 1 } }
     $1 == "R" { proj[$2] = $5; sub_[$2] = $4; commit[$2] = substr($7, 1, 10); argv[$2] = $12; rec[++nr] = $2; next }
     {
       split($2, id, "_"); job = id[1]; tk = id[2]; if (tk == "" || tk == "N/A") tk = "-"
       if (n) { if (!(job in want)) next }
-      else if (!all && proj[job] "" != root "" && $12 "" != root "" && index($12, root "/") != 1) next
+      else if (!all && proj[job] "" != rec_root "" && $12 "" != root "" && index($12, root "/") != 1) next
       st = $3; sub(/ .*/, "", st)
       if ($1 == "A" && $13 != "") cmd[job] = $13; else if (!(job in cmd)) cmd[job] = $13
       if (tk !~ /^\[/) { row(job, tk); next }
@@ -427,7 +430,7 @@ jobs_table() {
       for (o = 1; o <= nr; o++) {
         j = rec[o]
         if (j in first || j in shown) continue
-        if (n ? !(j in want) : (!all && proj[j] "" != root "") || sub_[j] < since) continue
+        if (n ? !(j in want) : (!all && proj[j] "" != rec_root "") || sub_[j] < since) continue
         shown[j] = 1
         print j, "-", "-", "-", "-", sub_[j], "-", "-", "-", "-", (commit[j] == "" ? "-" : commit[j]), argv[j]
       }
@@ -471,8 +474,10 @@ project_jobs() {
   local root
   root=$(project_root)
   { jobs_records | sed 's/^/R\t/'; squeue -u "$USER" -h -o "%F$TAB%Z" | sed 's/^/Q\t/'; } |
-    awk -F'\t' -v root="$root" '$1 == "R" { proj[$2] = $5; next }
-      (proj[$2] "" == root "" || $3 "" == root "" || index($3, root "/") == 1) && !seen[$2]++ { print $2 }' | sort -n
+    ROOT=$root REC_ROOT=$(tsv_esc "$root") awk -F'\t' '
+      BEGIN { root = ENVIRON["ROOT"]; rec_root = ENVIRON["REC_ROOT"] }
+      $1 == "R" { proj[$2] = $5; next }
+      (proj[$2] "" == rec_root "" || $3 "" == root "" || index($3, root "/") == 1) && !seen[$2]++ { print $2 }' | sort -n
 }
 
 cmd_list_settings() {
@@ -492,7 +497,7 @@ cmd_list_settings() {
 # same_value KEY A B: whether two values of a job setting mean the same: times in minutes, memory in megabytes, and
 # any other value as the same string
 same_value() {
-  awk -v k="$1" -v a="$2" -v b="$3" '
+  KEY=$1 OLD=$2 NEW=$3 awk '
     function mins(s,   d, p, n) {
       if (s !~ /^[0-9]+(-[0-9]+)?(:[0-9]+){0,2}$/) return s
       d = 0; if (s ~ /-/) { d = substr(s, 1, index(s, "-") - 1); s = substr(s, index(s, "-") + 1); n = split(s, p, ":")
@@ -501,7 +506,7 @@ same_value() {
     }
     function mb(s,   u) { u = toupper(substr(s, length(s))); if (s !~ /^[0-9.]+[KMGT]?$/) return s
       return u == "K" ? s / 1024 : u == "G" ? s * 1024 : u == "T" ? s * 1048576 : s + 0 }
-    BEGIN { a = a ""; b = b ""
+    BEGIN { k = ENVIRON["KEY"]; a = ENVIRON["OLD"] ""; b = ENVIRON["NEW"] ""
             if (k ~ /^Time(Limit|Min)$/) { a = mins(a); b = mins(b) } else if (k ~ /^MinMemory/) { a = mb(a); b = mb(b) }
             exit !(a == b) }'
 }

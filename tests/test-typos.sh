@@ -158,4 +158,6 @@ check "a misspelt key in records on stdin is a usage error" test "$RC" = 2
 check "naming the closest key there too" has "$ERR" "no key TimeLimt; did you mean TimeLimit?"
 run "$S" update < <("$S" list settings 1234)
 check "a key list settings shows passes on stdin" test "$RC" = 0
+run "$S" 'list\\' jobs
+check "a command whose name holds \\\\ is no command" has "$ERR" 'list\\: no such command'
 finish

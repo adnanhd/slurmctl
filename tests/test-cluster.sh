@@ -164,4 +164,11 @@ for twin in 6910e5404744:1234e5678901 100000000000:0001e0000011 012345678901:123
   same "an association of partition $one submits there, never to $two" "romer/$one/romer" "$(grep '	submit	' <<<"$alloc" | cut -f1)"
   check "the quota lfs prints for $two is not that of $one" test "$(grep -c -F "$one:$(id -gn)" <<<"$alloc")" = 0
 done
+
+# a filesystem whose path holds \t or \\ keeps it in the id of its quota
+for fs in '/arf/q\tr' '/arf/q\\r'; do
+  printf '[allocation]\nquota = "%s"\n' "$fs" >"$XDG_CONFIG_HOME/slurmctl/config.toml"
+  printf '%s\n' 'Disk quotas for grp alice (gid 11435):' "$fs" '   1 2 3 - 4 5 6 -' >"$STUBS/lfs.out"
+  same "the quota of $fs has its four rows under its path" 4 "$("$S" list allocation | grep -c -F "$fs:$(id -gn)"$'\t')"
+done
 finish

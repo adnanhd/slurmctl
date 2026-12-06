@@ -17,17 +17,17 @@ packed_logs() {
   local img
   for img in "$1"/$MONTH_GLOB; do
     [ -f "$img" ] || continue
-    unsquashfs -lls "$img" 2>/dev/null | awk -v img="$img" '
+    unsquashfs -lls "$img" 2>/dev/null | IMG=$img awk '
       $1 ~ /^-/ { p = $NF; sub(/^squashfs-root\//, "", p); n = split(p, q, "/")
-                  print q[n] "\tpacked\t" $3 "\t" $4 " " $5 "\t" img ":" p }' | sort
+                  print q[n] "\tpacked\t" $3 "\t" $4 " " $5 "\t" ENVIRON["IMG"] ":" p }' | sort
   done
 }
 
 # log_filter ID...: the log records on stdin that belong to a job, task or stream id, all with no ids
 log_filter() {
   [ $# -gt 0 ] || { cat; return; }
-  awk -F'\t' -v ids="$*" '
-    BEGIN { n = split(ids, a, " ") }
+  IDS="$*" awk -F'\t' '
+    BEGIN { n = split(ENVIRON["IDS"], a, " ") }
     { for (i = 1; i <= n; i++) if ($1 "" == a[i] "" || index($1, a[i] ".") == 1 || (a[i] ~ /^[0-9]+$/ && index($1, a[i] "_") == 1)) { print; next } }'
 }
 
@@ -68,7 +68,7 @@ job_logs() {
   job=${id%%[._]*}
   case $id in *.*) stream=${id#*.} ;; esac
   case ${id%%.*} in *_*) task=${id%%.*} task=${task#*_} ;; esac
-  rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 "" == j "" { r = $0 } END { if (r != "") print r }')
+  rec=$(jobs_records | JOB=$job awk -F'\t' '$1 "" == ENVIRON["JOB"] "" { r = $0 } END { if (r != "") print r }')
   if [ -n "$rec" ]; then
     split_record "$rec"
     out=$(tsv_unesc "${FIELDS[8]-}") err=$(tsv_unesc "${FIELDS[9]-}")
@@ -80,7 +80,8 @@ job_logs() {
     for p in ${pats[@]+"${pats[@]}"}; do [ -z "$p" ] || compgen -G "$(expand_pattern "$p" "$job" "$task")"; done | grep . && return 0
   fi
   all_logs | log_filter "$id" | cut -f5 | grep . && return 0
-  scontrol show job -o "$id" 2>/dev/null | tr ' ' '\n' | awk -F= -v s="$stream" '
+  scontrol show job -o "$id" 2>/dev/null | tr ' ' '\n' | STREAM=$stream awk -F= '
+    BEGIN { s = ENVIRON["STREAM"] }
     ($1 == "StdOut" && s != "err") || ($1 == "StdErr" && s != "out") { if (!seen[$2]++) print $2 }' |
     while IFS= read -r p; do [ ! -f "$p" ] || printf '%s\n' "$p"; done
 }
@@ -163,8 +164,8 @@ pack_run() {
   local days=("$L"/$DAY_GLOB)
   [ -d "${days[0]}" ] || return 0
   plan=$(find "${days[@]}" -maxdepth 1 -type f -printf '%h\t%f\t%s\n' |
-    awk -F'\t' -v want="$*" -v active="$active" '
-      BEGIN { n = split(want, w, " "); for (i = 1; i <= n; i++) ok[w[i]] = 1
+    WANT="$*" awk -F'\t' -v active="$active" '
+      BEGIN { n = split(ENVIRON["WANT"], w, " "); for (i = 1; i <= n; i++) ok[w[i]] = 1
               n = split(active, a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, " "); delete ok[f[1]] } }
       { job = $2; sub(/[._].*/, "", job); if (!(job in ok)) next
         day = $1; sub(/.*\//, "", day); print substr(day, 1, 7) "\t" day "\t" $2 "\t" $3 }' | sort)
@@ -172,7 +173,7 @@ pack_run() {
   for month in $(cut -f1 <<<"$plan" | sort -u); do
     img=$L/$month.sqfs
     if [ "$DRY" = 1 ]; then
-      awk -F'\t' -v m="$month" -v img="$img" '$1 == m { print $3 "\t" img }' <<<"$plan"
+      IMG=$img awk -F'\t' -v m="$month" '$1 == m { print $3 "\t" ENVIRON["IMG"] }' <<<"$plan"
       continue
     fi
     stage=$L/.stage/$month
@@ -183,9 +184,9 @@ pack_run() {
     # mksquashfs appends to an existing image; it keeps its recovery file in HOME while it writes
     (cd "$stage" && HOME=$stage mksquashfs "$stage"/$DAY_GLOB "$img" -keep-as-directory $(conf pack.options) >/dev/null) ||
       { rm -rf "$stage"; die "pack logs: mksquashfs failed on $img; nothing removed"; }
-    if ! unsquashfs -lls "$img" | awk -v plan="$(awk -F'\t' -v m="$month" '$1 == m { print $3 "\t" $4 }' <<<"$plan")" '
+    if ! unsquashfs -lls "$img" | PLAN=$(awk -F'\t' -v m="$month" '$1 == m { print $3 "\t" $4 }' <<<"$plan") awk '
         $1 ~ /^-/ { p = $NF; sub(/.*\//, "", p); have[p "\t" $3] = 1 }
-        END { n = split(plan, l, "\n"); for (i = 1; i <= n; i++) if (!(l[i] in have)) { print "missing " l[i] > "/dev/stderr"; bad = 1 }; exit bad }'; then
+        END { n = split(ENVIRON["PLAN"], l, "\n"); for (i = 1; i <= n; i++) if (!(l[i] in have)) { print "missing " l[i] > "/dev/stderr"; bad = 1 }; exit bad }'; then
       rm -rf "$stage"
       die "pack logs: $img lacks files it should hold; nothing removed"
     fi

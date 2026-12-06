@@ -117,6 +117,40 @@ for id in 0100 1e2 100.0 +100; do
   check "cat $id prints no log of 100" test "$rc" = 1 -a -z "$out"
 done
 
+# a log whose name holds \t or \\ is found by that name
+for name in 'a\tb' 'a\\b'; do
+  echo "log $name" >"$L/$today/$name.out"
+  same "list logs $name finds its log" "$name.out" "$("$S" list logs "$name" | cut -f1)"
+  same "cat $name.out prints it" "log $name" "$("$S" cat "$name.out" 2>/dev/null)"
+done
+
+# a logs folder whose path holds \t or \\ stays one field of each record that names it
+for dir in 'l\tz' 'l\\z'; do
+  L2=$SANDBOX/$dir
+  mkdir -p "$L2/$today" && echo x >"$L2/$today/2001.out"
+  printf '[logs]\ndir = "%s"\n' "$L2" >"$XDG_CONFIG_HOME/slurmctl/config.toml"
+  same "pack logs -n in a job under $dir names the image" "2001.out	$L2/$m0.sqfs" "$(SLURM_JOB_ID=9 "$S" pack logs -n 2001)"
+  SLURM_JOB_ID=9 "$S" pack logs 2001 >/dev/null 2>&1
+  same "list logs under $dir names the image of a packed log" "2001.out	packed	$L2/$m0.sqfs:$today/2001.out" \
+    "$("$S" list logs 2001 | cut -f1,2,5)"
+done
+rm "$XDG_CONFIG_HOME/slurmctl/config.toml"
+
+# a record file under a folder whose path holds \t or \\ is read back
+for dir in 's\tt' 's\\t'; do
+  rec=$(printf '9001\ttruba\t2026-12-01 10:00\t/p\t/p\t\t\t\t-\t-\t-')
+  XDG_STATE_HOME=$SANDBOX/$dir "$S" add jobs <<<"$rec" >/dev/null
+  same "add jobs under $dir adds a job once" "" "$(XDG_STATE_HOME=$SANDBOX/$dir "$S" add jobs <<<"$rec")"
+done
+
+# a history file of a project whose path holds \t or \\ names that project
+for dir in 'h\tq' 'h\\q'; do
+  mkdir "$SANDBOX/$dir" && P=$(cd "$SANDBOX/$dir" && pwd -P)
+  printf '{"job_id":"8001","script":"wrap","created":"2026-03-01T09:00:00+03:00"}\n' >"$HOME/.slurm/log/${P//\//-}.slurm.log"
+  same "list history in $dir names the project" "$(sed 's/\\/\\\\/g' <<<"$P")" "$(cd "$P" && "$S" list history | cut -f4)"
+  rm "$HOME/.slurm/log/${P//\//-}.slurm.log"
+done
+
 # every string survives a record and its unescaping
 SLURMCTL_HOME=$ROOT
 . "$ROOT/lib/core.sh"

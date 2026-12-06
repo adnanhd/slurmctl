@@ -41,4 +41,18 @@ mkdir -p "$XDG_CONFIG_HOME/slurmctl"
 printf '[usage]\ncpu_low = ""\nmin_elapsed = 8000\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"
 same "an empty threshold turns its flag off; a short job gets no flag" "-	mem-low,mem-spike" \
   "$("$S" list usage 7001 7002_3 | cut -f15 | tr '\n' '\t' | sed 's/\t$//')"
+
+# a project whose path holds \t or \\ lists the job that ran there and the one recorded from there
+n=7100
+for dir in 'p\tq' 'p\\q'; do
+  mkdir "$SANDBOX/$dir" && cd "$SANDBOX/$dir"
+  printf '%s\ttruba\t%s 10:00\t%s\t/elsewhere\t\t\t\t-\t-\t-\n' $((n + 1)) "$day" "$(pwd -P | sed 's/\\/\\\\/g')" |
+    "$S" add jobs >/dev/null
+  { row $n $n COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 "$(pwd -P)"
+    row $((n + 1)) $((n + 1)) COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 /elsewhere; } >"$STUBS/sacct.out"
+  same "list usage in $dir lists the job that ran there and the one recorded from there" "$n $((n + 1))" \
+    "$("$S" list usage | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
+  cd "$work"
+  n=$((n + 10))
+done
 finish

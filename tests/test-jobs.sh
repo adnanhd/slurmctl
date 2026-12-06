@@ -181,4 +181,29 @@ for twin in 4242:04242 4242:04242_1 12345678901234567890:12345678901234567891; d
 done
 "$S" resubmit -n 04242 >/dev/null 2>&1 && rc=0 || rc=$?
 check "resubmit 04242 finds no record of job 4242" test "$rc" = 1
+
+# a project whose path holds \t or \\ lists the job recorded there and the one queued there
+cat >"$SANDBOX/bin/squeue" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in *"%F	%Z"*) cat "$STUBS/squeue.fz" ;; *" %i %F "*) ;; *) cat "$STUBS/squeue.out" ;; esac
+EOF
+cat >"$SANDBOX/bin/scontrol" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in "show job") echo "JobId=${*: -1} JobName=x" ;; *) echo 'ClusterName = truba' ;; esac
+EOF
+: >"$STUBS/sacct.tab"
+n=6000
+for dir in 'p\tq' 'p\\q'; do
+  mkdir "$SANDBOX/$dir" && cd "$SANDBOX/$dir"
+  echo $n >"$STUBS/sbatch.out"
+  "$S" submit -- true >/dev/null
+  printf '%s\n' "$((n + 1))	PENDING	cpu	q	${today}T09:00:00	N/A	0:00		Priority	-	$(pwd -P)	x.sh	-" >"$STUBS/squeue.out"
+  printf '%s\t%s\n' $n /elsewhere $((n + 1)) "$(pwd -P)" >"$STUBS/squeue.fz"
+  same "list jobs in $dir lists the job recorded there and the one queued there" "$n $((n + 1))" \
+    "$("$S" list jobs | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
+  same "list settings in $dir reads the same jobs" "$n $((n + 1))" \
+    "$("$S" list settings | cut -f1 | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  cd "$work"
+  n=$((n + 10))
+done
 finish

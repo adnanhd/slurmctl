@@ -8,7 +8,7 @@ cmd_list_nodes() {
   [ -z "${OPT[partition]-}${OPT[state]-}" ] && [ ${#ARGS[@]} -eq 0 ] || CACHED=
   [ -z "${OPT[partition]-}" ] || { check_values "list nodes" partitions "${OPT[partition]}"; part=(-p "${OPT[partition]}"); }
   for s in ${st//,/ }; do
-    conf_list nodes.states | awk -v s="${s,,}" 'index($0, s) == 1 { f = 1 } END { exit !f }' ||
+    conf_list nodes.states | STATE=${s,,} awk 'index($0, ENVIRON["STATE"]) == 1 { f = 1 } END { exit !f }' ||
       usage_error "list nodes: no state $s$(conf_list nodes.states | nearest "$s")"
   done
   for a in ${ARGS[@]+"${ARGS[@]}"}; do
@@ -19,10 +19,11 @@ cmd_list_nodes() {
   {
     scontrol show node -o | sed 's/^/S\t/' || say "scontrol failed; resources are missing"
     sinfo -N -h -o '%N|%P|%T|%E' ${part[@]+"${part[@]}"} | sed 's/^/I\t/'
-  } | awk -F'\t' -v OFS='\t' -v free=",$(conf nodes.free_states)," -v states="${OPT[state]-}" -v nodes="${ARGS[*]-}" '
+  } | FREE=",$(conf nodes.free_states)," STATES=${OPT[state]-} NODES=${ARGS[*]-} awk -F'\t' -v OFS='\t' '
     function tres(s, key,   n, i, kv) { n = split(s, kv, ","); for (i = 1; i <= n; i++) if (index(kv[i], key "=") == 1) return substr(kv[i], length(key) + 2); return 0 }
     function dash(s) { return s == "" ? "-" : s }
-    BEGIN { ns = split(states, want, ","); nn = split(nodes, w, " "); for (i = 1; i <= nn; i++) only[w[i]] = 1 }
+    BEGIN { free = ENVIRON["FREE"]; ns = split(ENVIRON["STATES"], want, ","); nn = split(ENVIRON["NODES"], w, " ")
+            for (i = 1; i <= nn; i++) only[w[i]] = 1 }
     $1 == "S" {
       n = split($2, t, " "); key = ""
       for (i = 1; i <= n; i++)
@@ -90,7 +91,7 @@ cmd_list_allocation() {
   [ -n "$accounts" ] || return $rc
   # ACCOUNT PARTITION QOS of each association of the user, and NAME ALLOWACCOUNTS DENYACCOUNTS ALLOWQOS DENYQOS QOS
   # ALLOWGROUPS of each partition
-  assocs=$(my_assocs account partition qos | awk -F'|' -v OFS='\t' -v a=",$accounts," 'index(a, "," $1 ",") { $1 = $1; print }')
+  assocs=$(my_assocs account partition qos | ACCOUNTS=",$accounts," awk -F'|' -v OFS='\t' 'index(ENVIRON["ACCOUNTS"], "," $1 ",") { $1 = $1; print }')
   parts=$(scontrol show partition -o | awk -v OFS='\t' '{
     delete v; for (i = 1; i <= NF; i++) { k = $i; sub(/=.*/, "", k); v[k] = substr($i, length(k) + 2) }
     print v["PartitionName"], v["AllowAccounts"], v["DenyAccounts"], v["AllowQos"], v["DenyQos"], v["QoS"], v["AllowGroups"] }')
@@ -101,16 +102,19 @@ cmd_list_allocation() {
     [ -z "$qos" ] || scontrol show assoc_mgr flags=qos "qos=$qos" | sed 's/^/Q\t/' || say "scontrol failed; QOS limits are missing"
     for fs in $(conf allocation.quota); do
       # lfs puts a long filesystem name on a line of its own, its numbers on the next
-      lfs quota -q -g "$group" "$fs" | awk -v OFS='\t' -v fs="$fs" -v id="$fs:$group" '
-        $1 "" == fs "" { s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", id, s; exit }' ||
+      lfs quota -q -g "$group" "$fs" | QUOTA_FS=$fs QUOTA_ID=$fs:$group awk -v OFS='\t' '
+        $1 "" == ENVIRON["QUOTA_FS"] "" {
+          s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", ENVIRON["QUOTA_ID"], s; exit
+        }' ||
         say "lfs quota failed on $fs"
     done
     [ -z "$assocs" ] || sed 's/^/A\t/' <<<"$assocs"
     [ -z "$parts" ] || sed 's/^/P\t/' <<<"$parts"
     scontrol show config | awk -v OFS='\t' '$1 == "ClusterName" { c = $3 } $1 == "MaxArraySize" { m = $3 } END { if (m != "") print "C", c, m }' ||
       say "scontrol failed; MaxArraySize is missing"
-  } | awk -F'\t' -v OFS='\t' -v tres=",$(conf allocation.tres)," -v accounts=",$accounts," -v me="$USER" \
-      -v all="${OPT[users]-}" -v groups=",$(id -Gn | tr ' ' ',')," '
+  } | TRES=",$(conf allocation.tres)," ACCOUNTS=",$accounts," ME=$USER MY_GROUPS=",$(id -Gn | tr ' ' ',')," \
+      awk -F'\t' -v OFS='\t' -v all="${OPT[users]-}" '
+    BEGIN { tres = ENVIRON["TRES"]; accounts = ENVIRON["ACCOUNTS"]; me = ENVIRON["ME"]; groups = ENVIRON["MY_GROUPS"] }
     function num(x) { return x ~ /^-?[0-9]+(\.[0-9]+)?$/ }
     function row(id, k, t, u, g,   f) {
       f = "-"; if (num(u) && num(g)) { f = g - u; f = (f == int(f) ? sprintf("%.0f", f) : sprintf("%.2f", f)) }
