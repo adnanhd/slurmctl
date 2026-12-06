@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A typed word is matched as written, never as a pattern.
+# A typed word is matched as written, never as a pattern; a record field is escaped as tierctl escapes one.
 set -u
 . "$(dirname "$0")/lib.sh"
 sandbox
@@ -29,4 +29,43 @@ for v in 'RUN*' 'RUN.*' 'R[U]NNING' 'RUN/' 'RUN\\' $'RUN\tNING' $'RUN\nNING'; do
 done
 rm "$SANDBOX/work/RUNNING"
 
+# tierctl's escape: \\ \t \n \r, and \xNN for each other control byte and each byte of no UTF-8 character
+reference() {
+  python3 -c '
+import sys
+out = []
+for ch in sys.argv[1].encode("utf-8", "surrogateescape").decode("utf-8", "surrogateescape"):
+    o = ord(ch)
+    if 0xDC80 <= o <= 0xDCFF: out.append("\\x%02x" % (o - 0xDC00))
+    elif ch in "\\\t\n\r": out.append({"\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r"}[ch])
+    elif o < 0x20 or o == 0x7F: out.append("\\x%02x" % o)
+    else: out.append(ch)
+sys.stdout.write("".join(out))' "$1"
+}
+VALUES=('a.b*c/d[e' 'a\\b' $'a\tb' $'a\nb' $'a\rb' $'a\x01b\x7f' $'\xc2\x85' $'\xc3\xbc' $'a\xffb' $'\xe2\x82' $'\xe2\x82\xac' \
+  $'\xed\xa0\x80' $'\xc0\x80' $'\xf4\x90\x80\x80' $'\xf0\x9f\x98\x80')
+SLURMCTL_HOME=$ROOT
+. "$ROOT/lib/core.sh"
+for locale in C C.UTF-8; do
+  for v in "${VALUES[@]}"; do
+    q=$(printf %q "$v")
+    same "LC_ALL=$locale record: $q as tierctl escapes it" "$(reference "$v")	x" "$(LC_ALL=$locale record "$v" x)"
+    same "LC_ALL=$locale tsv_unesc undoes it: $q" "$q" "$(printf %q "$(LC_ALL=$locale tsv_unesc "$(LC_ALL=$locale tsv_esc "$v")")")"
+  done
+done
+
+# list jobs escapes the command of a job the record file lacks
+printf '%s\n' $'1003\tRUNNING\tgpu\tc\t2026-12-01T10:00:00\t2026-12-01T10:01:00\t0:10\tnode1\tNone\t-\t/w\t/w/c.sh \x01\r' >"$STUBS/squeue.out"
+same "list jobs escapes a command's control bytes" '/w/c.sh \x01\r' "$("$S" list jobs --all | awk -F'\t' '$1 == 1003 { print $NF }')"
+
+# a history file's JSON strings, with their escapes undone, become fields escaped as tierctl escapes them
+mkdir -p "$HOME/.slurm/log"
+P=$(cd "$SANDBOX/work" && pwd -P)
+cat >"$HOME/.slurm/log/${P//\//-}.slurm.log" <<'EOF'
+{"job_id":"8101","script":"wrap","branch":"x\u0001y","repo":"a\tb","out_path":"/o\nut ü \\ \"q\" \/","created":"2026-03-01T09:00:00+03:00"}
+EOF
+hist=$(cd "$P" && "$S" list history)
+same "history: the branch x\\u0001y is x\\x01y" 'x\x01y' "$(cut -f7 <<<"$hist")"
+same "history: the repo a\\tb is a tab" 'a\tb' "$(cut -f8 <<<"$hist")"
+same "history: \\n \\u00fc \\\\ \\\" \\/ in a path come back as written" "$(reference $'/o\nut \xc3\xbc \\ "q" /')" "$(cut -f9 <<<"$hist")"
 finish

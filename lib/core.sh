@@ -180,19 +180,42 @@ path_of() {
   printf '%s' "$p"
 }
 
-# tsv_esc VALUE: the value with backslash, tab, newline, carriage return and other control bytes escaped
+# AWK_ESC: the awk function esc(S), S as a record field the way tierctl writes one: \\ \t \n \r, and \xNN for each
+# other control byte and each byte that is no part of a UTF-8 character; awk runs it with LC_ALL=C
+AWK_ESC='
+function esc(s,    out, i, n, c, b, m) {
+    if (!esc_ord[" "]) for (i = 1; i < 256; i++) esc_ord[sprintf("%c", i)] = i
+    n = length(s); out = ""
+    for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1); b = esc_ord[c]
+        if (c == "\\") out = out "\\\\"
+        else if (c == "\t") out = out "\\t"
+        else if (c == "\n") out = out "\\n"
+        else if (c == "\r") out = out "\\r"
+        else if (b < 32 || b == 127) out = out sprintf("\\x%02x", b)
+        else if (b < 128) out = out c
+        else if ((m = esc_utf8(s, i, n))) { out = out substr(s, i, m); i += m - 1 }
+        else out = out sprintf("\\x%02x", b)
+    }
+    return out
+}
+function esc_utf8(s, i, n,    b, m, lo, hi, k, c) {
+    b = esc_ord[substr(s, i, 1)]
+    if (b >= 194 && b <= 223) m = 2; else if (b >= 224 && b <= 239) m = 3; else if (b >= 240 && b <= 244) m = 4; else return 0
+    if (i + m - 1 > n) return 0
+    lo = b == 224 ? 160 : b == 240 ? 144 : 128; hi = b == 237 ? 159 : b == 244 ? 143 : 191
+    c = esc_ord[substr(s, i + 1, 1)]; if (c < lo || c > hi) return 0
+    for (k = 2; k < m; k++) { c = esc_ord[substr(s, i + k, 1)]; if (c < 128 || c > 191) return 0 }
+    return m
+}'
+
+# tsv_plain VALUE: whether the value is a record field as it is: no backslash, control byte or byte past ASCII
+tsv_plain() { local LC_ALL=C; [[ $1 != *[[:cntrl:]\\$'\x80'-$'\xff']* ]]; }
+
+# tsv_esc VALUE: the value as a record field, escaped by AWK_ESC
 tsv_esc() {
-  local s=$1 out= c i
-  s=${s//\\/\\\\} s=${s//$'\t'/\\t} s=${s//$'\n'/\\n} s=${s//$'\r'/\\r}
-  if [[ $s == *[[:cntrl:]]* ]]; then
-    for ((i = 0; i < ${#s}; i++)); do
-      c=${s:i:1}
-      [[ $c != [[:cntrl:]] ]] || printf -v c '\\x%02x' "'$c"
-      out+=$c
-    done
-    s=$out
-  fi
-  printf '%s' "$s"
+  if tsv_plain "$1"; then printf '%s' "$1"; return; fi
+  TEXT=$1 LC_ALL=C awk "$AWK_ESC"'BEGIN { printf "%s", esc(ENVIRON["TEXT"]) }'
 }
 
 # tsv_unesc FIELD: the field with its escapes undone; any other backslash sequence is an error
@@ -213,7 +236,7 @@ tsv_unesc() {
 record() {
   local f out= sep=
   for f; do
-    if [[ $f == *[[:cntrl:]\\]* ]]; then f=$(tsv_esc "$f"); fi
+    tsv_plain "$f" || f=$(tsv_esc "$f")
     out+=$sep$f sep=$'\t'
   done
   printf '%s\n' "$out"

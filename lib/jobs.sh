@@ -20,21 +20,39 @@ history_records() {
     { i = index($0, "\"script\":\"/"); if (!i) next
       d = substr($0, i + 10); sub(/".*/, "", d)
       while (sub(/\/[^\/]*$/, "", d) && d != "") if (key(d) == k) { print d; exit } }' "$1")
-  CLUSTER_NAME=$(cluster_name) PROJECT=$project awk '
+  CLUSTER_NAME=$(cluster_name) PROJECT=$project LC_ALL=C awk "$AWK_ESC"'
     BEGIN { cluster = ENVIRON["CLUSTER_NAME"]; project = ENVIRON["PROJECT"] }
-    function get(key,   i, rest, out, c) {
+    # get KEY: the JSON string of KEY, its escapes undone, a \uXXXX as its UTF-8 bytes
+    function get(key,   i, rest, out, c, e, cp, lo) {
       i = index($0, "\"" key "\":\""); if (!i) return ""
       rest = substr($0, i + length(key) + 4); out = ""
       while (rest != "") {
         c = substr(rest, 1, 1)
-        if (c == "\\") { out = out substr(rest, 2, 1); rest = substr(rest, 3) }
-        else if (c == "\"") break
-        else { out = out c; rest = substr(rest, 2) }
+        if (c == "\"") break
+        if (c != "\\") { out = out c; rest = substr(rest, 2); continue }
+        e = substr(rest, 2, 1); rest = substr(rest, 3)
+        if (e != "u") { out = out (e == "n" ? "\n" : e == "t" ? "\t" : e == "r" ? "\r" : e == "b" ? "\b" : e == "f" ? "\f" : e); continue }
+        if ((cp = hex(substr(rest, 1, 4))) < 0) { out = out e; continue }
+        rest = substr(rest, 5)
+        if (cp >= 55296 && cp < 56320 && substr(rest, 1, 2) == "\\u" && (lo = hex(substr(rest, 3, 4))) >= 56320 && lo < 57344) {
+          cp = 65536 + (cp - 55296) * 1024 + lo - 56320; rest = substr(rest, 7)
+        }
+        out = out utf8(cp)
       }
       return out
     }
+    function hex(h,   i, v, d) {
+      v = 0; h = tolower(h)
+      for (i = 1; i <= 4; i++) { d = index("0123456789abcdef", substr(h, i, 1)) - 1; if (d < 0) return -1; v = v * 16 + d }
+      return v
+    }
+    function utf8(cp) {
+      if (cp < 128) return sprintf("%c", cp)
+      if (cp < 2048) return sprintf("%c%c", 192 + int(cp / 64), 128 + cp % 64)
+      if (cp < 65536) return sprintf("%c%c%c", 224 + int(cp / 4096), 128 + int(cp / 64) % 64, 128 + cp % 64)
+      return sprintf("%c%c%c%c", 240 + int(cp / 262144), 128 + int(cp / 4096) % 64, 128 + int(cp / 64) % 64, 128 + cp % 64)
+    }
     function q(s) { if (s ~ /^[A-Za-z0-9_.\/=:,@%+-]+$/) return s; gsub(/\047/, "\047\\\047\047", s); return "\047" s "\047" }
-    function esc(s) { gsub(/\\/, "\\\\", s); gsub(/\t/, "\\t", s); return s }
     {
       id = get("job_id"); if (id !~ /^[0-9]+$/) next
       script = get("script"); created = get("created")
@@ -370,14 +388,14 @@ jobs_table() {
     squeue -u "$USER" -h -r -o "%F_%K$TAB%T$TAB%P$TAB%j$TAB%V$TAB%S$TAB%M$TAB%N$TAB%r$TAB-$TAB%Z$TAB%o$TAB-" | sed 's/^/Q\t/' ||
       say "squeue failed; queued jobs are missing"
     "${acct[@]}" | sed 's/^/A\t/' || say "sacct failed; ended jobs are missing"
-  } | ROOT=$root REC_ROOT=$(tsv_esc "$root") awk -F'\t' -v OFS='\t' -v mode="$mode" -v all="${OPT[all]-}" -v ids="$ids" \
-      -v failed="$(state_regex failed)" -v active="$(state_regex active)" -v since="$(tr T ' ' <<<"${since:0:16}")" '
+  } | ROOT=$root REC_ROOT=$(tsv_esc "$root") LC_ALL=C awk -F'\t' -v OFS='\t' -v mode="$mode" -v all="${OPT[all]-}" \
+      -v ids="$ids" -v failed="$(state_regex failed)" -v active="$(state_regex active)" \
+      -v since="$(tr T ' ' <<<"${since:0:16}")" "$AWK_ESC"'
     function t(s) { if (s ~ /^(|N\/A|Unknown|None|\(null\))$/) return "-"; sub(/T/, " ", s); return substr(s, 1, 16) }
     function secs(e,   d, n, p) {
       d = 0; if (e ~ /-/) { d = substr(e, 1, index(e, "-") - 1); e = substr(e, index(e, "-") + 1) }
       n = split(e, p, ":"); return d * 86400 + (n == 3 ? p[1] * 3600 + p[2] * 60 + p[3] : n == 2 ? p[1] * 60 + p[2] : p[1] + 0)
     }
-    function esc(s) { gsub(/\\/, "\\\\", s); return s }
     function dash(s) { return s ~ /^(|None|None assigned|\(null\))$/ ? "-" : s }
     function row(job, tk,   k) {
       k = job SUBSEP tk
