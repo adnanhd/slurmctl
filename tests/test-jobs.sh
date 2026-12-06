@@ -171,4 +171,14 @@ same "the resubmitted job is recorded with its array" "--partition=gpu --time=1:
 "$S" resubmit 4300 2>/dev/null && rc=0 || rc=$?
 check "resubmit of a job the record file lacks fails" test "$rc" = 1
 same "list jobs | resubmit reads the ids on stdin" 4260 "$("$S" list jobs 4242 | "$S" resubmit 2>/dev/null)"
+
+# job ids that read as one number are two ids
+printf '%s\n' "12345678901234567890	COMPLETED	cpu	long	${today}T08:00:00	${today}T08:00:00	00:00:00	None assigned	None	0:0	$work	sbatch x.sh	${today}T08:00:00" >>"$STUBS/sacct.tab"
+for twin in 4242:04242 4242:04242_1 12345678901234567890:12345678901234567891; do
+  one=${twin%%:*} two=${twin#*:}
+  err=$("$S" list jobs "$one" "$two" 2>&1 >/dev/null) && rc=0 || rc=$?
+  check "list jobs $one $two finds no job $two" test "$rc" = 1 -a "$(grep -c "no job $two;" <<<"$err")" = 1
+done
+"$S" resubmit -n 04242 >/dev/null 2>&1 && rc=0 || rc=$?
+check "resubmit 04242 finds no record of job 4242" test "$rc" = 1
 finish

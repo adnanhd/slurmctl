@@ -103,6 +103,20 @@ check "add jobs without input does nothing" test "$rc" = 0
 "$S" remove leftovers "$HOME/.slurm/log/$key.slurm.log" >/dev/null 2>&1
 check "a history file goes once its jobs are recorded" test ! -e "$HOME/.slurm/log/$key.slurm.log"
 
+# ids that read as one number are two ids: a log named 100, and a job 100 whose log name holds no job id
+echo "bare 100" >"$L/$today/100"
+printf '100\ttruba\t%s 10:00\t%s\t%s\t\t\t\t%s\t%s\t-\n' "$today" "$work" "$work" "$work/custom.log" "$work/custom.log" |
+  "$S" add jobs >/dev/null
+echo "custom of 100" >"$work/custom.log"
+same "list logs 100 keeps the log named 100" 100 "$("$S" list logs 100 | cut -f1)"
+same "cat 100 prints the log of job 100" "custom of 100" "$("$S" cat 100)"
+for id in 0100 1e2 100.0 +100; do
+  "$S" list logs "$id" >/dev/null 2>&1 && rc=0 || rc=$?
+  check "list logs $id finds no log of 100" test "$rc" = 1
+  out=$("$S" cat "$id" 2>/dev/null) && rc=0 || rc=$?
+  check "cat $id prints no log of 100" test "$rc" = 1 -a -z "$out"
+done
+
 # every string survives a record and its unescaping
 SLURMCTL_HOME=$ROOT
 . "$ROOT/lib/core.sh"

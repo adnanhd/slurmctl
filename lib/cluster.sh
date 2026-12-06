@@ -102,7 +102,7 @@ cmd_list_allocation() {
     for fs in $(conf allocation.quota); do
       # lfs puts a long filesystem name on a line of its own, its numbers on the next
       lfs quota -q -g "$group" "$fs" | awk -v OFS='\t' -v fs="$fs" -v id="$fs:$group" '
-        $1 == fs { s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", id, s; exit }' ||
+        $1 "" == fs "" { s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", id, s; exit }' ||
         say "lfs quota failed on $fs"
     done
     [ -z "$assocs" ] || sed 's/^/A\t/' <<<"$assocs"
@@ -154,14 +154,14 @@ cmd_list_allocation() {
     }
     $1 == "S" && $2 ~ /^ClusterName=/ {
       a = $2; sub(/.* Account=/, "", a); sub(/ .*/, "", a); u = $2; sub(/.* UserName=/, "", u); sub(/[( ].*/, "", u)
-      id = (u == "" ? a : all || u == me ? a "/" u : ""); next
+      id = (u == "" ? a : all || u "" == me "" ? a "/" u : ""); next
     }
     $1 == "S" && id != "" { limits(id, $2); next }
     $1 == "Q" && $2 ~ /^QOS=/ { q = $2; sub(/^QOS=/, "", q); sub(/\(.*/, "", q); qid = "qos:" q; mode = ""; next }
     $1 == "Q" && $2 ~ /^ +Account Limits/ { mode = "a"; next }
     $1 == "Q" && $2 ~ /^ +User Limits/ { mode = "u"; next }
     $1 == "Q" && $2 !~ /=/ && mode != "" { e = $2; gsub(/^ +| +$/, "", e); sub(/\(.*/, "", e)
-      keep = (mode == "a" ? index(accounts, "," e ",") > 0 : (all || e == me)); next }
+      keep = (mode == "a" ? index(accounts, "," e ",") > 0 : (all || e "" == me "")); next }
     $1 == "Q" && qid != "" { if (mode == "") limits(qid, $2); else if (keep) limits(qid "/" e, $2); next }
     $1 == "F" {
       # kbytes used, quota, limit, grace, files used, quota, limit, grace; 0 is no limit
@@ -181,7 +181,7 @@ cmd_list_allocation() {
       for (i = 1; i <= na; i++) {
         m = split(aqos[i], qs, ",")
         for (j = 1; j <= m; j++) for (p = 1; p <= np; p++)
-          if ((apart[i] == "" || apart[i] == pn[p]) && allowed(pa[p], pd[p], acct[i]) && allowed(pqa[p], pqd[p], qs[j]) && member(pg[p]) && !seen[acct[i], pn[p], qs[j]]++)
+          if ((apart[i] == "" || apart[i] "" == pn[p] "") && allowed(pa[p], pd[p], acct[i]) && allowed(pqa[p], pqd[p], qs[j]) && member(pg[p]) && !seen[acct[i], pn[p], qs[j]]++)
             slots(acct[i] "/" pn[p] "/" qs[j], acct[i], qs[j], pq[p])
       }
     }' | output ID LIMIT TRES USED GRANTED FREE

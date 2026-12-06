@@ -126,7 +126,7 @@ check_states() {
 missing_ids() {
   local a rc=0
   for a in ${ARGS[@]+"${ARGS[@]}"}; do
-    awk -F'\t' -v a="$a" -v j="${a%%_*}" '$1 == a || $1 == j || index($1, a "_") == 1 { f = 1; exit } END { exit !f }' <<<"$2" ||
+    awk -F'\t' -v a="$a" -v j="${a%%_*}" '$1 "" == a "" || $1 "" == j "" || index($1, a "_") == 1 { f = 1; exit } END { exit !f }' <<<"$2" ||
       { say "$1: no job $a$({ cut -f1 <<<"$2"; cached jobs; } | sort -u | nearest "$a")"; rc=1; }
   done
   return $rc

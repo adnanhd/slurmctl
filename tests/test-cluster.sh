@@ -145,4 +145,23 @@ same "allocation.quota adds the group quota of each filesystem" \
 /arf/a/very/long/mount/point:$(id -gn)	quota	files	772132	1000000	227868
 /arf/a/very/long/mount/point:$(id -gn)	limit	files	772132	1200000	427868" "$("$S" list allocation | grep '^/arf')"
 same "--users adds the association of every user" "romer/bob	GrpTRES	cpu	5	-	-" "$("$S" list allocation --users | grep '^romer/bob')"
+
+# partitions and filesystems whose names read as one number are two
+cat >"$SANDBOX/bin/sacctmgr" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in
+  *" format=account,partition,qos "*) cat "$STUBS/assocs.out" ;;
+  *" format=account "*) echo romer ;;
+esac
+EOF
+for twin in 6910e5404744:1234e5678901 100000000000:0001e0000011 012345678901:12345678901 1.0:1 +1:1; do
+  one=${twin%%:*} two=${twin#*:}
+  printf 'romer|%s|romer\n' "$one" >"$STUBS/assocs.out"
+  printf 'PartitionName=%s AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL QoS=N/A State=UP\n' "$one" "$two" >"$STUBS/partitions.out"
+  printf '[allocation]\nquota = "%s"\n' "$one" >"$XDG_CONFIG_HOME/slurmctl/config.toml"
+  printf '%s\n' 'Disk quotas for grp alice (gid 11435):' "$two 1 2 3 - 4 5 6 -" >"$STUBS/lfs.out"
+  alloc=$("$S" list allocation)
+  same "an association of partition $one submits there, never to $two" "romer/$one/romer" "$(grep '	submit	' <<<"$alloc" | cut -f1)"
+  check "the quota lfs prints for $two is not that of $one" test "$(grep -c -F "$one:$(id -gn)" <<<"$alloc")" = 0
+done
 finish

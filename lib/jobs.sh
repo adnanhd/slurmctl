@@ -326,7 +326,7 @@ cmd_resubmit() {
   while IFS= read -r id <&3; do
     valid_id "$id" || { say "resubmit: not a job id: $id"; rc=1; continue; }
     job=${id%%_*}
-    rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 == j { r = $0 } END { if (r != "") print r }')
+    rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 "" == j "" { r = $0 } END { if (r != "") print r }')
     [ -n "$rec" ] || { say "resubmit: no job $id in the record file$(jobs_records | cut -f1 | nearest "$id")"; rc=1; continue; }
     split_record "$rec"
     wd=$(tsv_unesc "${FIELDS[4]}") commit=${FIELDS[5]} argv=$(tsv_unesc "${FIELDS[10]-}")
@@ -390,7 +390,7 @@ jobs_table() {
     {
       split($2, id, "_"); job = id[1]; tk = id[2]; if (tk == "" || tk == "N/A") tk = "-"
       if (n) { if (!(job in want)) next }
-      else if (!all && proj[job] != root && $12 != root && index($12, root "/") != 1) next
+      else if (!all && proj[job] "" != root "" && $12 "" != root "" && index($12, root "/") != 1) next
       st = $3; sub(/ .*/, "", st)
       if ($1 == "A" && $13 != "") cmd[job] = $13; else if (!(job in cmd)) cmd[job] = $13
       if (tk !~ /^\[/) { row(job, tk); next }
@@ -427,7 +427,7 @@ jobs_table() {
       for (o = 1; o <= nr; o++) {
         j = rec[o]
         if (j in first || j in shown) continue
-        if (n ? !(j in want) : (!all && proj[j] != root) || sub_[j] < since) continue
+        if (n ? !(j in want) : (!all && proj[j] "" != root "") || sub_[j] < since) continue
         shown[j] = 1
         print j, "-", "-", "-", "-", sub_[j], "-", "-", "-", "-", (commit[j] == "" ? "-" : commit[j]), argv[j]
       }
@@ -472,7 +472,7 @@ project_jobs() {
   root=$(project_root)
   { jobs_records | sed 's/^/R\t/'; squeue -u "$USER" -h -o "%F$TAB%Z" | sed 's/^/Q\t/'; } |
     awk -F'\t' -v root="$root" '$1 == "R" { proj[$2] = $5; next }
-      (proj[$2] == root || $3 == root || index($3, root "/") == 1) && !seen[$2]++ { print $2 }' | sort -n
+      (proj[$2] "" == root "" || $3 "" == root "" || index($3, root "/") == 1) && !seen[$2]++ { print $2 }' | sort -n
 }
 
 cmd_list_settings() {
@@ -489,7 +489,8 @@ cmd_list_settings() {
   return $rc
 }
 
-# same_value KEY A B: whether two values of a job setting mean the same, times in minutes and memory in megabytes
+# same_value KEY A B: whether two values of a job setting mean the same: times in minutes, memory in megabytes, and
+# any other value as the same string
 same_value() {
   awk -v k="$1" -v a="$2" -v b="$3" '
     function mins(s,   d, p, n) {
@@ -500,7 +501,8 @@ same_value() {
     }
     function mb(s,   u) { u = toupper(substr(s, length(s))); if (s !~ /^[0-9.]+[KMGT]?$/) return s
       return u == "K" ? s / 1024 : u == "G" ? s * 1024 : u == "T" ? s * 1048576 : s + 0 }
-    BEGIN { if (k ~ /^Time(Limit|Min)$/) { a = mins(a); b = mins(b) } else if (k ~ /^MinMemory/) { a = mb(a); b = mb(b) }
+    BEGIN { a = a ""; b = b ""
+            if (k ~ /^Time(Limit|Min)$/) { a = mins(a); b = mins(b) } else if (k ~ /^MinMemory/) { a = mb(a); b = mb(b) }
             exit !(a == b) }'
 }
 

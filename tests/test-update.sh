@@ -73,4 +73,11 @@ same "submit completes the value of an option" "gpu" "$("$S" complete -- submit 
 same "submit completes --option=value" "--partition=cpu" "$("$S" complete -- submit --partition=c)"
 "$S" complete -- submit -p gpu run.slurm "" >/dev/null && rc=0 || rc=$?
 check "after the script submit completes files" test "$rc" = 3
+
+# values that read as one number are two values; times and sizes still compare as numbers
+for twin in 6910e5404744:1234e5678901 100000000000:0001e0000011 012345678901:12345678901 1.0:1 +1:1; do
+  one=${twin%%:*} two=${twin#*:}
+  printf 'JobId=1240 JobName=x Comment=%s\n' "$one" >"$STUBS/job.1240"
+  same "update -n 1240 Comment=$two changes the Comment $one" "1240	Comment	$two" "$("$S" update -n 1240 "Comment=$two")"
+done
 finish

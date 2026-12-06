@@ -39,7 +39,7 @@ cmd_list_usage() {
     $1 == "R" { proj[$2] = $5; next }
     { alloc = $2; sub(/\..*/, "", alloc); master = alloc; sub(/_.*/, "", master)
       if (n) { if (!(master in job) && !(alloc in task)) next }
-      else { if (!(alloc in sel)) sel[alloc] = (proj[master] == root || $17 == root || index($17, root "/") == 1); if (!sel[alloc]) next }
+      else { if (!(alloc in sel)) sel[alloc] = (proj[master] "" == root "" || $17 "" == root "" || index($17, root "/") == 1); if (!sel[alloc]) next }
       print substr($0, 3) }')
   [ -n "$acct" ] || return 0
   # KEY RAW NODES GPUS of each running allocation

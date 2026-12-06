@@ -28,7 +28,7 @@ log_filter() {
   [ $# -gt 0 ] || { cat; return; }
   awk -F'\t' -v ids="$*" '
     BEGIN { n = split(ids, a, " ") }
-    { for (i = 1; i <= n; i++) if ($1 == a[i] || index($1, a[i] ".") == 1 || (a[i] ~ /^[0-9]+$/ && index($1, a[i] "_") == 1)) { print; next } }'
+    { for (i = 1; i <= n; i++) if ($1 "" == a[i] "" || index($1, a[i] ".") == 1 || (a[i] ~ /^[0-9]+$/ && index($1, a[i] "_") == 1)) { print; next } }'
 }
 
 cmd_list_logs() {
@@ -68,7 +68,7 @@ job_logs() {
   job=${id%%[._]*}
   case $id in *.*) stream=${id#*.} ;; esac
   case ${id%%.*} in *_*) task=${id%%.*} task=${task#*_} ;; esac
-  rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 == j { r = $0 } END { if (r != "") print r }')
+  rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 "" == j "" { r = $0 } END { if (r != "") print r }')
   if [ -n "$rec" ]; then
     split_record "$rec"
     out=$(tsv_unesc "${FIELDS[8]-}") err=$(tsv_unesc "${FIELDS[9]-}")
