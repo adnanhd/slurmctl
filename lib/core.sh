@@ -245,7 +245,7 @@ record() {
 # split_record RECORD: FIELDS, the fields of a record, empty ones kept and still escaped
 split_record() { IFS=$'\x1f' read -r -a FIELDS <<<"${1//$TAB/$'\x1f'}"; }
 
-# shq WORD...: the words quoted for sh and joined by spaces; eval "words=($line)" reads them back
+# shq WORD...: the words quoted for sh and joined by spaces; unshq reads them back
 shq() {
   local w out= sep=
   for w; do
@@ -253,6 +253,25 @@ shq() {
     sep=' '
   done
   printf '%s\n' "$out"
+}
+
+# unshq LINE: the words of a line shq wrote, into SHQ_WORDS, read without running or expanding anything; fails on any
+# other text
+unshq() {
+  local s=$1 w n plain='^[A-Za-z0-9_./=:,@%+-]+' quoted="^'[^']*'" quote="^\\\\'"
+  SHQ_WORDS=()
+  while [ -n "$s" ]; do
+    w= n=0
+    while [ -n "$s" ] && [ "${s:0:1}" != ' ' ]; do
+      if [[ $s =~ $plain ]]; then w+=${BASH_REMATCH[0]}
+      elif [[ $s =~ $quoted ]]; then w+=${BASH_REMATCH[0]:1:${#BASH_REMATCH[0]}-2}
+      elif [[ $s =~ $quote ]]; then w+="'"
+      else return 1; fi
+      s=${s:${#BASH_REMATCH[0]}} n=$((n + 1))
+    done
+    [ "$n" -gt 0 ] || return 1
+    SHQ_WORDS+=("$w") s=${s#' '}
+  done
 }
 
 # input_ids: the ids in ARGS, or else the first field of each record on stdin

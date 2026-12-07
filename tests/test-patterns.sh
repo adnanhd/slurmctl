@@ -76,4 +76,22 @@ echo "real of 200" >"$work/run[1] *?(x)\\z-a&b\\c-200.out"
 echo "decoy of 200" >"$work/run1 QQ(x)z-a&bc-200.out"
 same "cat finds the log the pattern names, globbing neither its text nor the user" "real of 200" \
   "$(USER='a&b\c' "$S" cat 200 2>&1)"
+# recorded submit words read back as shq wrote them; any other text is refused, and nothing in it runs
+printf '#!/bin/bash\necho hi\n' >run.slurm
+{ printf '300\ttruba\t%s 10:00\t%s\t%s\t\t\t\t\t\t' "$(date +%Y-%m-%d)" "$work" "$work"; cat <<'END'
+run.slurm -- 'a b' 'it'\\''s' '$HOME' 'x\\y' 'l\nm'
+END
+  printf '301\ttruba\t%s 10:00\t%s\t%s\t\t\t\t\t\t' "$(date +%Y-%m-%d)" "$work" "$work"; cat <<'END'
+run.slurm $(touch${IFS}pwned) `touch pwned2`
+END
+} | "$S" add jobs >/dev/null
+want=$(cat <<'END'
+--array=1 run.slurm 'a b' 'it'\''s' '$HOME' 'x\y' 'l
+m'
+END
+)
+check "resubmit reads recorded words holding quotes, spaces, \$, a backslash and a newline" has "$("$S" resubmit -n 300_1 2>&1)" "$want"
+"$S" resubmit -n 301_1 >/dev/null 2>&1 && rc=0 || rc=$?
+check "resubmit refuses recorded words that are no quoted words" test "$rc" = 1
+check "resubmit runs nothing the recorded words hold" test ! -e "$work/pwned" -a ! -e "$work/pwned2"
 finish

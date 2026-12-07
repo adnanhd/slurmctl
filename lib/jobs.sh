@@ -341,7 +341,6 @@ task_list() {
 cmd_resubmit() {
   parse_args resubmit "$@"
   local id job rec wd commit argv list head rows rc=0
-  local -a words
   while IFS= read -r id <&3; do
     valid_id "$id" || { say "resubmit: not a job id: $id"; rc=1; continue; }
     job=${id%%_*}
@@ -355,14 +354,14 @@ cmd_resubmit() {
       list=$(task_list "$(state_regex "$(conf jobs.resubmit)")" <<<"$rows")
     fi
     [ -n "$list" ] || { say "$id: no tasks in $(conf jobs.resubmit)"; continue; }
-    eval "words=($argv)" || { say "$id: cannot read its submit words"; rc=1; continue; }
+    unshq "$argv" || { say "$id: cannot read its submit words"; rc=1; continue; }
     head=$(git -C "$wd" rev-parse HEAD 2>/dev/null || true)
     [ -z "$commit" ] || [ -z "$head" ] || [ "$commit" = "$head" ] || say "$id: submitted at ${commit:0:10}; HEAD is now ${head:0:10}"
     (
       cd "$wd" || exit 1
       SB_EXTRA=()
       [ "$list" = - ] || SB_EXTRA=("--array=$list")
-      cmd_submit "${words[@]}"
+      cmd_submit ${SHQ_WORDS[@]+"${SHQ_WORDS[@]}"}
     ) </dev/null || rc=1
   done 3< <(input_ids)
   return $rc
