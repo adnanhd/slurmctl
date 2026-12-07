@@ -231,13 +231,16 @@ submit_lines() {
 
 cmd_submit() {
   local -a all=() logs=() canon=() cmd=() dirs=()
-  local day out err wd root id line rc=0 gpu a o
+  local day out err wd root id line rc=0 gpu a o tmp
   case ${1-} in -h | --help) help; return 0 ;; esac
   root=$(project_root)
   submit_parse "$@"
   [ "$SB_DRY" = 0 ] || DRY=1
-  [ "$DRY" = 1 ] || [ "$(cat "$CACHE_DIR/options.tsv" 2>/dev/null)" = "$BATCH_TABLE" ] ||
-    { mkdir -p "$CACHE_DIR" && printf '%s\n' "$BATCH_TABLE" >"$CACHE_DIR/options.tsv"; } 2>/dev/null || true
+  # options.tsv is replaced whole, so that a reader sees one table
+  if [ "$DRY" = 0 ] && [ "$(cat "$CACHE_DIR/options.tsv" 2>/dev/null)" != "$BATCH_TABLE" ] &&
+    mkdir -p "$CACHE_DIR" 2>/dev/null && tmp=$(mktemp "$CACHE_DIR/.options.XXXXXX" 2>/dev/null); then
+    { printf '%s\n' "$BATCH_TABLE" >"$tmp" && mv -f "$tmp" "$CACHE_DIR/options.tsv"; } 2>/dev/null || rm -f "$tmp"
+  fi
   if [ -z "$SB_FORM" ]; then submit_lines; [ -n "$SB_FORM" ] || return 0; fi
   SB_OPTS+=(${SB_EXTRA[@]+"${SB_EXTRA[@]}"})
   canon=(${SB_OPTS[@]+"${SB_OPTS[@]}"})

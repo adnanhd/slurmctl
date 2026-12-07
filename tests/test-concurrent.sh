@@ -86,4 +86,30 @@ same "eight submits at once all exit 0" "$(zeros 8)" "$(rcs submit 8)"
 same "each prints a job id of its own" "$(seq 5001 5008)" "$(cat "$OUT"/submit.*.out | sort -n)"
 same "the record file holds the eight jobs" "$(seq 5001 5008)" "$(tail -n +2 "$JOBS" | cut -f1 | grep '^50')"
 
+# options.tsv: submits that rewrite it with another table while runs check a setting of submit.values against it
+printf '[submit.values]\npartition = "partitions"\n' >"$CONF"
+for v in a b; do
+  awk -v v=$v 'BEGIN { for (i = 1; i <= 30000; i++) printf "      --%s%05d=X               filler\n", v, i
+                       print "  -p, --partition=PART       partition" }' >"$STUBS/help-$v.txt"
+done
+options() {
+  local k v
+  if [ "$RUN" -le 3 ]; then
+    for k in 1 2 3 4 5 6; do
+      v=a
+      [ $(((k + RUN) % 2)) = 0 ] || v=b
+      HELP_FILE=$STUBS/help-$v.txt "$S" submit -- true >/dev/null 2>&1 || echo "submit: $?"
+    done
+    : >"$OUT/options.done.$RUN"
+    return
+  fi
+  while [ ! -e "$OUT/options.done.1" ] || [ ! -e "$OUT/options.done.2" ] || [ ! -e "$OUT/options.done.3" ]; do
+    "$S" list config >/dev/null 2>"$OUT/options.err.$RUN" || echo "list config: $? $(cat "$OUT/options.err.$RUN")"
+  done
+}
+at_once options 8 options
+same "submits that rewrite options.tsv while five runs read it: every run exits 0" "" "$(cat "$OUT"/options.*.out | sort | uniq -c)"
+same "options.tsv holds one of the tables whole" 1 "$(grep -c -- '^--partition	' "$XDG_CACHE_HOME/slurmctl/options.tsv")"
+rm "$CONF"
+
 finish
