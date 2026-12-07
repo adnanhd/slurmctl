@@ -311,24 +311,44 @@ state_words() {
 # state_regex STATES: an anchored regex for the state_words of STATES
 state_regex() { local w; w=$(state_words "$1"); printf '^(%s)' "${w//,/|}"; }
 
+# hold LOCK WHAT [-s]: the lock file LOCK on a new descriptor HELD, shared with -s; a run that must wait for another
+# says first that it waits for WHAT
+hold() {
+  local mode=${3:--x}
+  exec {HELD}>>"$1"
+  flock -n "$mode" "$HELD" || { say "waiting for $2"; flock "$mode" "$HELD"; }
+}
+
 # jobs_records: the records of the record file, without its header
 jobs_records() { [ -f "$JOBS" ] && tail -n +2 "$JOBS" || true; }
 
-# jobs_add: merge the records on stdin into the record file, sorted by id; a recorded job keeps its record
+# jobs_new: the records on stdin of jobs the record file lacks, each once
+jobs_new() {
+  JOBS=$JOBS awk -F'\t' '
+    BEGIN { jobs = ENVIRON["JOBS"]; while ((getline l < jobs) > 0) { split(l, f, "\t"); have[f[1] "\t" f[2]] = 1 } }
+    !(($1 "\t" $2) in have) && !seen[$1 "\t" $2]++'
+}
+
+# jobs_add: merge the records on stdin of jobs the record file lacks into it, sorted by id, and print them; the lock
+# holds from the read to the write, and the file is replaced whole
 jobs_add() {
+  local tmp new fd
   mkdir -p "$STATE_DIR"
-  local tmp
   # the lock lives beside the record file, on the filesystem the login nodes share
-  exec 9>>"$JOBS.lock"
-  flock 9
-  tmp=$(mktemp "$JOBS.XXXXXX")
-  if { printf '%s\n' "$JOBS_HEADER"; { jobs_records; cat; } | sort -s -u -t $'\t' -k1,1n -k2,2; } >"$tmp"; then
-    mv "$tmp" "$JOBS"
-  else
-    rm -f "$tmp"
-    die "cannot write $JOBS"
+  hold "$JOBS.lock" "$JOBS"
+  fd=$HELD
+  new=$(jobs_new)
+  if [ -n "$new" ]; then
+    tmp=$(mktemp "$JOBS.XXXXXX")
+    if { printf '%s\n' "$JOBS_HEADER"; { jobs_records; printf '%s\n' "$new"; } | sort -s -u -t $'\t' -k1,1n -k2,2; } >"$tmp"; then
+      mv "$tmp" "$JOBS"
+    else
+      rm -f "$tmp"
+      die "cannot write $JOBS"
+    fi
+    printf '%s\n' "$new"
   fi
-  exec 9>&-
+  exec {fd}>&-
 }
 
 # spec_options COMMAND: SPELLING TAB NAME TAB TAKES_VALUE for each option the command's synopsis lists

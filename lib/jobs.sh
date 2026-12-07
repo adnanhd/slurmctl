@@ -74,16 +74,14 @@ cmd_list_history() {
 
 cmd_add_jobs() {
   parse_args "add jobs" "$@"
-  local new rc=0
+  local recs rc=0
   [ ! -t 0 ] || return 0
-  new=$(JOBS=$JOBS awk -F'\t' '
-    BEGIN { jobs = ENVIRON["JOBS"]; while ((getline l < jobs) > 0) { split(l, f, "\t"); have[f[1] "\t" f[2]] = 1 } }
+  recs=$(awk -F'\t' '
     NF != 11 || $1 !~ /^[0-9]+$/ { print "add jobs: line " NR " is not a job record" > "/dev/stderr"; bad = 1; next }
-    !(($1 "\t" $2) in have) && !seen[$1 "\t" $2]++
+    { print }
     END { exit bad }') || rc=1
-  [ -n "$new" ] || return $rc
-  [ "$DRY" = 1 ] || jobs_add <<<"$new"
-  printf '%s\n' "$new"
+  [ -n "$recs" ] || return $rc
+  if [ "$DRY" = 1 ]; then jobs_new <<<"$recs"; else jobs_add <<<"$recs"; fi
   return $rc
 }
 
@@ -296,7 +294,7 @@ cmd_submit() {
   [[ $id =~ ^[0-9]+$ ]] || return $rc
   record "$id" "$(cluster_name)" "$(date '+%Y-%m-%d %H:%M')" "$root" "$wd" \
     "$(git -C "$root" rev-parse HEAD 2>/dev/null)" "$(git -C "$root" branch --show-current 2>/dev/null)" \
-    "$(git -C "$root" remote get-url origin 2>/dev/null)" "$out" "$err" "$(shq "${canon[@]}")" | jobs_add
+    "$(git -C "$root" remote get-url origin 2>/dev/null)" "$out" "$err" "$(shq "${canon[@]}")" | jobs_add >/dev/null
   printf '%s\n' "$id"
   return $rc
 }
