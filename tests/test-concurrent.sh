@@ -112,4 +112,52 @@ same "submits that rewrite options.tsv while five runs read it: every run exits 
 same "options.tsv holds one of the tables whole" 1 "$(grep -c -- '^--partition	' "$XDG_CACHE_HOME/slurmctl/options.tsv")"
 rm "$CONF"
 
+# pack logs: a month image that grows while runs read the logs it already holds and list the ones it takes in
+printf '[pack]\noptions = "-no-progress -processors 1"\n' >"$CONF"
+mkdir -p "$L/2026-01-05"
+echo "out of 1001" >"$L/2026-01-05/1001.out"
+SLURM_JOB_ID=9 "$S" pack logs 1001 >/dev/null 2>&1
+mkdir -p "$L/2026-01-06"
+head -c 30000000 /dev/urandom >"$L/2026-01-06/1002.out"
+echo "err of 1002" >"$L/2026-01-06/1002.err"
+read_image() {
+  local out rc
+  while [ ! -e "$OUT/image.packed" ]; do
+    out=$("$S" cat 1001.out 2>&1) && rc=0 || rc=$?
+    [ "$rc:$out" = "0:out of 1001" ] || echo "cat 1001.out: $rc ${out:0:100}"
+    out=$("$S" list logs 1002 2>&1) && rc=0 || rc=$?
+    [ "$rc:$(cut -f1 <<<"$out" | sort | paste -sd' ')" = "0:1002.err 1002.out" ] || echo "list logs 1002: $rc $(tr '\n\t' '| ' <<<"$out" | cut -c1-200)"
+  done
+}
+image() {
+  if [ "$RUN" = 1 ]; then SLURM_JOB_ID=9 "$S" pack logs 1002 >/dev/null 2>&1; echo "pack: $?"; : >"$OUT/image.packed"
+  else read_image; fi
+}
+at_once image 8 image
+same "a packer and seven readers at once: each read prints the log whole and each log once" "pack: 0" \
+  "$(cat "$OUT"/image.*.out | sort | uniq -c | sed 's/^ *[0-9]* //')"
+same "the image holds the logs it took in" "1001.out 1002.err 1002.out" \
+  "$("$S" list logs | awk -F'\t' '$2 == "packed" { print $1 }' | sort | paste -sd' ')"
+check "and no copy of it stays" test -z "$(find "$L" -maxdepth 1 -name '.*sqfs*')"
+rm -f "$L"/2026-01.sqfs
+
+# pack logs, list logs and cat: readers of the day folders while a packer empties and removes them
+: >"$STUBS/queue"
+for d in $(seq -w 1 24); do mkdir -p "$L/2026-02-$d" && echo "log $d" >"$L/2026-02-$d/12$d.out"; done
+want=$("$S" list logs | cut -f1 | sort)
+days() {
+  local out rc
+  if [ "$RUN" = 1 ]; then SLURM_JOB_ID=9 SLOW_rm=0.02 SLOW_rmdir=0.02 "$S" pack logs $(seq 1201 1224) >/dev/null 2>&1; echo "pack: $?"; : >"$OUT/days.packed"; return; fi
+  while [ ! -e "$OUT/days.packed" ]; do
+    out=$("$S" list logs 2>&1) && rc=0 || rc=$?
+    [ "$rc:$(cut -f1 <<<"$out" | sort)" = "0:$want" ] || echo "list logs: $rc $(cut -f1,2 <<<"$out" | tr '\n\t' '| ' | cut -c1-300)"
+    out=$("$S" cat 1212.out 2>&1) && rc=0 || rc=$?
+    [ "$rc:$out" = "0:log 12" ] || echo "cat 1212.out: $rc ${out:0:100}"
+  done
+}
+at_once days 8 days
+same "a packer and seven readers of its day folders: each lists every log once and prints it whole" "pack: 0" \
+  "$(cat "$OUT"/days.*.out | sort | uniq -c | sed 's/^ *[0-9]* //')"
+check "the emptied day folders are gone" test -z "$(find "$L" -maxdepth 1 -name '2026-02-*')"
+
 finish

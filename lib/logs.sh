@@ -5,11 +5,13 @@ MONTH_GLOB='[0-9][0-9][0-9][0-9]-[0-9][0-9].sqfs'
 
 logs_dir() { path_of logs.dir; }
 
-# plain_logs DIR: NAME plain SIZE MODIFIED PATH for each log in the day folders of DIR
+# plain_logs DIR: NAME plain SIZE MODIFIED PATH for each log in the day folders of DIR; a folder or log the packer
+# removes during the walk is left out
 plain_logs() {
-  local d=("$1"/$DAY_GLOB)
-  [ -d "${d[0]}" ] || return 0
-  find "${d[@]}" -maxdepth 1 -type f -printf '%f\tplain\t%s\t%TY-%Tm-%Td %TH:%TM\t%p\n' | sort
+  [ -d "$1" ] || return 0
+  find "$1" -ignore_readdir_race -mindepth 2 -maxdepth 2 -type f -printf '%h\t%f\tplain\t%s\t%TY-%Tm-%Td %TH:%TM\t%p\n' |
+    awk -F'\t' '{ d = $1; sub(/.*\//, "", d) } d ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { print substr($0, length($1) + 2) }' |
+    sort
 }
 
 # packed_logs DIR: NAME packed SIZE MODIFIED IMAGE:PATH for each log in the month images of DIR
@@ -21,6 +23,13 @@ packed_logs() {
       $1 ~ /^-/ { p = $NF; sub(/^squashfs-root\//, "", p); n = split(p, q, "/")
                   print q[n] "\tpacked\t" $3 "\t" $4 " " $5 "\t" ENVIRON["IMG"] ":" p }' | sort
   done
+}
+
+# once: the log records on stdin, a log listed both plain and packed, as one the packer moved while they were read,
+# only the first time
+once() {
+  awk -F'\t' '{ k = $5; if ($2 == "packed") sub(/.*\.sqfs:/, "", k); else { n = split(k, p, "/"); k = p[n - 1] "/" p[n] } }
+              !seen[k]++'
 }
 
 # log_filter ID...: the log records on stdin that belong to a job, task or stream id, all with no ids
@@ -35,7 +44,7 @@ cmd_list_logs() {
   parse_args "list logs" "$@"
   local L rows a rc=0
   L=$(logs_dir)
-  rows=$({ plain_logs "$L"; [ -n "${OPT[plain]-}" ] || packed_logs "$L"; } | log_filter ${ARGS[@]+"${ARGS[@]}"})
+  rows=$({ plain_logs "$L"; [ -n "${OPT[plain]-}" ] || packed_logs "$L"; } | once | log_filter ${ARGS[@]+"${ARGS[@]}"})
   printf '%s' "${rows:+$rows$'\n'}" | output NAME KIND SIZE MODIFIED PATH
   # an id without logs is an error; one whose logs --plain leaves out is not
   for a in ${ARGS[@]+"${ARGS[@]}"}; do
@@ -68,7 +77,7 @@ expand_pattern() {
 
 # all_logs: the records of every log, plain and packed, read once per run
 all_logs() {
-  [ -n "${ALL_LOGS+set}" ] || ALL_LOGS=$(plain_logs "$(logs_dir)"; packed_logs "$(logs_dir)")
+  [ -n "${ALL_LOGS+set}" ] || ALL_LOGS=$({ plain_logs "$(logs_dir)"; packed_logs "$(logs_dir)"; } | once)
   [ -z "$ALL_LOGS" ] || printf '%s\n' "$ALL_LOGS"
 }
 
@@ -97,7 +106,8 @@ job_logs() {
     while IFS= read -r p; do [ ! -f "$p" ] || printf '%s\n' "$p"; done
 }
 
-# print_log PATH: a plain log, or a packed IMAGE:PATH extracted into a temporary folder
+# print_log PATH: a plain log, or a packed IMAGE:PATH extracted into a temporary folder; a log of a day folder that
+# the packer moved into its month's image after it was listed is read from there
 print_log() {
   case $1 in
     *.sqfs:*)
@@ -108,7 +118,13 @@ print_log() {
       rm -rf "$tmp"
       [ "$rc" = 0 ] || say "cannot extract $1"
       return $rc ;;
-    *) cat -- "$1" ;;
+    *)
+      local L err day=${1%/*}
+      { err=$(cat -- "$1" 2>&1 >&3); } 3>&1 && return 0
+      L=$(logs_dir)
+      case $day in "$L"/$DAY_GLOB) [ -e "$1" ] || { print_log "$L/${day:${#L}+1:7}.sqfs:${1#"$L"/}"; return; } ;; esac
+      printf '%s\n' "$err" >&2
+      return 1 ;;
   esac
 }
 
@@ -165,7 +181,7 @@ pack_submit() {
 
 # pack_run DIR ID...: fold the plain logs of the ended jobs among IDs into the month images of DIR
 pack_run() {
-  local L=$1 active plan month img stage day keep n=0
+  local L=$1 active plan month img new stage day keep n=0
   shift
   command -v mksquashfs >/dev/null && command -v unsquashfs >/dev/null ||
     die "pack logs: mksquashfs and unsquashfs are not installed on $(hostname)"
@@ -192,15 +208,22 @@ pack_run() {
     awk -F'\t' -v m="$month" '$1 == m { print $2 "\t" $3 }' <<<"$plan" | while IFS=$'\t' read -r day f; do
       mkdir -p "$stage/$day" && ln "$L/$day/$f" "$stage/$day/$f"
     done
-    # mksquashfs appends to an existing image; it keeps its recovery file in HOME while it writes
-    (cd "$stage" && HOME=$stage mksquashfs "$stage"/$DAY_GLOB "$img" -keep-as-directory $(conf pack.options) >/dev/null) ||
-      { rm -rf "$stage"; die "pack logs: mksquashfs failed on $img; nothing removed"; }
-    if ! unsquashfs -lls "$img" | PLAN=$(awk -F'\t' -v m="$month" '$1 == m { print $3 "\t" $4 }' <<<"$plan") awk '
+    # mksquashfs appends to a copy of the image, which takes the image's place once it holds every log, so that a
+    # reader sees the old image or the new one; it keeps its recovery file in HOME while it writes
+    new=$L/.$month.sqfs.new
+    rm -f "$new"
+    if [ -f "$img" ]; then
+      cp --reflink=auto -- "$img" "$new" || { rm -rf "$new" "$stage"; die "pack logs: cannot copy $img; nothing removed"; }
+    fi
+    (cd "$stage" && HOME=$stage mksquashfs "$stage"/$DAY_GLOB "$new" -keep-as-directory $(conf pack.options) >/dev/null) ||
+      { rm -rf "$new" "$stage"; die "pack logs: mksquashfs failed on $img; nothing removed"; }
+    if ! unsquashfs -lls "$new" | PLAN=$(awk -F'\t' -v m="$month" '$1 == m { print $3 "\t" $4 }' <<<"$plan") awk '
         $1 ~ /^-/ { p = $NF; sub(/.*\//, "", p); have[p "\t" $3] = 1 }
         END { n = split(ENVIRON["PLAN"], l, "\n"); for (i = 1; i <= n; i++) if (!(l[i] in have)) { print "missing " l[i] > "/dev/stderr"; bad = 1 }; exit bad }'; then
-      rm -rf "$stage"
+      rm -rf "$new" "$stage"
       die "pack logs: $img lacks files it should hold; nothing removed"
     fi
+    mv -f "$new" "$img" || { rm -rf "$new" "$stage"; die "pack logs: cannot replace $img; nothing removed"; }
     awk -F'\t' -v m="$month" '$1 == m { print $2 "\t" $3 }' <<<"$plan" | while IFS=$'\t' read -r day f; do
       rm -f "$L/$day/$f" && printf '%s\t%s\n' "$f" "$img"
     done

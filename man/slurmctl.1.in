@@ -86,8 +86,9 @@ folds the logs of ended jobs into one squashfs image per month, \fI<YYYY\-MM>.sq
 removes the plain files it packed.
 Outside a Slurm job it submits a job named \fBpack.name\fR with \fB\-\-dependency=singleton\fR that runs
 \fBpack logs\fR with the job ids of its input, so that one packer at a time writes the images and none runs on
-a login node; inside the job it holds a lock in \fBlogs.dir\fR while it appends to the images, and then deletes
-the oldest whole images beyond \fBlogs.keep_months\fR months or \fBlogs.keep_logs\fR logs.
+a login node; inside the job it holds a lock in \fBlogs.dir\fR while it appends to a copy of each image, which
+then takes the image's place, and then deletes the oldest whole images beyond \fBlogs.keep_months\fR months or
+\fBlogs.keep_logs\fR logs.
 A log goes into the image of the month its job was submitted in, once the job has left the queue.
 .B cat
 prints plain logs and extracts packed ones with
