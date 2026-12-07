@@ -194,12 +194,13 @@ script_directives() {
        { exit }' "$1"
 }
 
-# gpu_wrap DIR SECONDS CMD...: the job text that runs CMD and appends a GPU sample to DIR/<job>.gpu.tsv every SECONDS
+# gpu_wrap DIR SECONDS CMD...: the job text that runs CMD and appends a GPU sample every SECONDS to DIR/<job>.gpu.tsv,
+# or for a task of an array to DIR/<job>_<task>.gpu.tsv, so that no two nodes append to one file
 gpu_wrap() {
   local dir=$1 s=$2 q
   shift 2
   q=$(shq "$@")
-  printf '%s' '( while :; do nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits | sed "s/, /\t/g; s/^/$(date +%s)\t${SLURM_ARRAY_TASK_ID:--}\t$(hostname -s)\t/" >>"'"$dir"'/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}.gpu.tsv"; sleep '"$s"'; done ) & '"$q"'; r=$?; kill $! 2>/dev/null; exit $r'
+  printf '%s' '( while :; do nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits | sed "s/, /\t/g; s/^/$(date +%s)\t${SLURM_ARRAY_TASK_ID:--}\t$(hostname -s)\t/" >>"'"$dir"'/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}${SLURM_ARRAY_TASK_ID:+_$SLURM_ARRAY_TASK_ID}.gpu.tsv"; sleep '"$s"'; done ) & '"$q"'; r=$?; kill $! 2>/dev/null; exit $r'
 }
 
 # submit_lines: the commands on stdin, one per line, in the -- form: one line runs as `sh -c LINE`, several as one

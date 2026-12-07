@@ -20,7 +20,8 @@ dir = "logs"
 keep_months = 12
 # Logs to keep across all images; packing deletes the oldest images whole above it.
 keep_logs = 200000
-# Seconds between the GPU samples that a submit -- CMD job appends to <job>.gpu.tsv beside its logs.
+# Seconds between the GPU samples that a submit -- CMD job appends to <job>.gpu.tsv beside its logs, each task of an
+# array to <job>_<task>.gpu.tsv.
 gpu_seconds = ""
 # Folders of the older log layout, read by list leftovers and list history.
 legacy = "~/.slurm/log ~/.slurm"

@@ -75,8 +75,8 @@ The options of sbatch, among them \fB\-\-input\fR \fIFILE\fR for the job's stand
 Unless the options or the script's \fB#SBATCH\fR lines name an output or error file, the job writes
 \fI<job>.out\fR and \fI<job>.err\fR, or \fI<job>_<task>.out\fR and \fI<job>_<task>.err\fR for an array, into
 the subfolder of \fBlogs.dir\fR named for the day of submission.
-When \fBlogs.gpu_seconds\fR is set, a \fB\-\-\fR job also appends a GPU sample of every task to
-\fI<job>.gpu.tsv\fR beside them.
+When \fBlogs.gpu_seconds\fR is set, a \fB\-\-\fR job also appends a GPU sample to \fI<job>.gpu.tsv\fR
+beside them, each task of an array to \fI<job>_<task>.gpu.tsv\fR.
 .B submit
 prints the job id and adds the job to the record file.
 .SS Logs
@@ -240,7 +240,7 @@ Without ids, the jobs of the project that accounting holds since \fBjobs.since\f
 Running jobs are read with \fBsstat\fR, ended ones with \fBsacct\fR, all steps summed.
 Memory is the largest of a job's steps as Slurm reports it, the average across its tasks; disk is the
 \fBfs/disk\fR TRES and network the \fBic/ofed\fR TRES, where the cluster accounts them.
-GPU use comes from the job's \fI<job>.gpu.tsv\fR, from the \fBgres/gpuutil\fR and \fBgres/gpumem\fR TRES where
+GPU use comes from the job's GPU samples, from the \fBgres/gpuutil\fR and \fBgres/gpumem\fR TRES where
 they are accounted, or with \fB\-\-gpu\fR from one sample of
 \fBsrun \-\-overlap \-\-jobid\fR \fIID\fR \fBnvidia\-smi\fR on each node of a running job.
 The flags are \fBcpu\-low\fR, \fBmem\-low\fR and \fBgpu\-low\fR below \fBusage.cpu_low\fR, \fBusage.mem_low\fR
@@ -335,7 +335,7 @@ Logs to keep across all images; packing deletes the oldest images whole above it
 Default: 200000.
 .TP
 .B logs.gpu_seconds
-Seconds between the GPU samples that a submit \-\- CMD job appends to <job>.gpu.tsv beside its logs.
+Seconds between the GPU samples that a submit \-\- CMD job appends to <job>.gpu.tsv beside its logs, each task of an array to <job>_<task>.gpu.tsv.
 Default: "".
 .TP
 .B logs.legacy

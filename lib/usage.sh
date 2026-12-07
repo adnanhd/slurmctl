@@ -11,12 +11,14 @@ gpu_samples() {
   say "$1: no GPU sample from srun --overlap and nvidia-smi"
 }
 
-# gpu_series JOB...: JOB_TASK or JOB TAB util TAB used MiB TAB time for each sample in the <job>.gpu.tsv of the jobs
+# gpu_series JOB...: JOB_TASK or JOB TAB util TAB used MiB TAB time for each sample in the <job>.gpu.tsv and
+# <job>_<task>.gpu.tsv of the jobs; a last line that a sampler is still writing, without its newline, is left out
 gpu_series() {
   local name p job
-  all_logs | awk -F'\t' -v OFS='\t' -v jobs=" $* " '$1 ~ /^[0-9]+\.gpu\.tsv$/ { j = $1; sub(/\..*/, "", j); if (index(jobs, " " j " ")) print j, $5 }' |
+  all_logs | awk -F'\t' -v OFS='\t' -v jobs=" $* " '$1 ~ /^[0-9]+(_[0-9]+)?\.gpu\.tsv$/ { j = $1; sub(/[._].*/, "", j); if (index(jobs, " " j " ")) print j, $5 }' |
     while IFS=$'\t' read -r job p; do
-      print_log "$p" | awk -F'\t' -v OFS='\t' -v job="$job" 'NF >= 6 { print ($2 == "-" ? job : job "_" $2), $5, $6, $1 }'
+      { print_log "$p" || true; echo; } | sed '$d' |
+        awk -F'\t' -v OFS='\t' -v job="$job" 'NF >= 6 { print ($2 == "-" ? job : job "_" $2), $5, $6, $1 }'
     done
 }
 

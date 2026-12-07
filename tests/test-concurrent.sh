@@ -184,4 +184,32 @@ same "a packer and seven readers of its day folders: each lists every log once a
   "$(cat "$OUT"/days.*.out | sort | uniq -c | sed 's/^ *[0-9]* //')"
 check "the emptied day folders are gone" test -z "$(find "$L" -maxdepth 1 -name '2026-02-*')"
 
+# GPU samples: the tasks of an array append their samples at once, and a reader meets a sample half written
+printf '[logs]\ngpu_seconds = "0.02"\n' >"$CONF"
+"$S" submit --array=0-7 -- sleep 1 >/dev/null
+job=$(cat "$STUBS/ids")
+wrap=$(eval "args=($(grep '^sbatch' "$STUB_LOG" | tail -1 | sed 's/^sbatch //'))"; for a in "${args[@]}"; do [[ $a != --wrap=* ]] || printf '%s' "${a#--wrap=}"; done)
+printf '#!/usr/bin/env bash\necho "0, 50, 1000, 81559"\necho "1, 50, 1000, 81559"\necho x >>"$OUT/smi.$SLURM_ARRAY_TASK_ID"\n' >"$WRAP/nvidia-smi"
+printf '#!/usr/bin/env bash\necho n$SLURM_ARRAY_TASK_ID\n' >"$WRAP/hostname"
+chmod +x "$WRAP/nvidia-smi" "$WRAP/hostname"
+task() { SLURM_ARRAY_JOB_ID=$job SLURM_ARRAY_TASK_ID=$((RUN - 1)) sh -c "$wrap"; }
+at_once gpu 8 task
+same "eight tasks sampling at once all exit 0" "$(zeros 8)" "$(rcs gpu 8)"
+samples=$(find "$L" -name "$job*.gpu.tsv" -exec cat {} +)
+same "each sample line is whole" "" "$(awk -F'\t' 'NF != 7 || $7 != "81559"' <<<"$samples")"
+same "and each task's samples are there" "$(seq 0 7)" "$(cut -f2 <<<"$samples" | sort -u)"
+rm "$CONF"
+day=$(date +%Y-%m-%d)
+mkdir -p "$L/$day"
+row() { local IFS=$'\t'; printf '%s\n' "$*"; }
+row 7001 7001 COMPLETED 7724 16 1 07:36:47 110G "" "" "" "" "" "" cpu=16,gres/gpu=1,mem=110G,node=1 "$SANDBOX/work" >"$STUBS/sacct.out"
+printf '%s\n' "100	-	n1	0	50	1000	81559" "130	-	n1	0	50	1000	81559" >"$L/$day/7001.gpu.tsv"
+usage() { "$S" list usage 7001 | cut -f14; }
+old=$(usage)
+printf '160\t-\tn1\t0\t50\t2000' >>"$L/$day/7001.gpu.tsv"
+at_once cut 8 usage
+same "eight readers of a sample half written read the samples before it" "$(printf "$old%.0s\n" $(seq 8))" "$(cat "$OUT"/cut.*.out)"
+printf '0\t81559\n' >>"$L/$day/7001.gpu.tsv"
+same "and once it is whole, the sample with it" 20971520000 "$(usage)"
+
 finish
