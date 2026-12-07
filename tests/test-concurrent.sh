@@ -233,4 +233,18 @@ same "four removals at once report each file once, as one after another would" "
   "$(cat "$OUT"/gone.[1-4].out | sort)"
 same "and remove every file" "" "$(find "$HOME/.slurm" -type f)"
 same "readers of the files they remove exit 0 and print only files there were" "" "$(cat "$OUT"/gone.[5-8].err)"
+
+# pipes: a list that holds the lock of the verb it feeds, shared, while it writes more than a pipe holds; the verb reads
+# all its input before it takes the lock, so the pipe ends; timeout kills the pipe's own process group after 20 s
+piped() { timeout 20 bash -c "$1" _ "$S" "$JOBS" "$L" >/dev/null 2>&1; echo $?; }
+for i in $(seq 1 5000); do printf '{"job_id":"%s","script":"wrap","created":"2026-03-02T09:00:00+03:00"}\n' $((20000 + i)); done >"$HOME/.slurm/log/-big.slurm.log"
+same "list history | add jobs ends while the list holds the record lock" 0 \
+  "$(piped 'flock -s "$2.lock" "$1" list history | "$1" add jobs')"
+mkdir -p "$L/2026-05-04"
+for i in $(seq 1 1500); do : >"$L/2026-05-04/$((30000 + i)).out"; done
+same "list logs | pack logs ends while the list holds the lock of the day folders" 0 \
+  "$(piped 'flock -s "$3/.days.lock" "$1" list logs --plain | SLURM_JOB_ID=9 "$1" pack logs')"
+printf '5001|FAILED\n' >"$STUBS/sacct.out"
+same "resubmit ends while the list of its ids holds the record lock" 1 \
+  "$(piped 'flock -s "$2.lock" sh -c "echo 5001; seq -f x%g 50000" | "$1" resubmit')"
 finish

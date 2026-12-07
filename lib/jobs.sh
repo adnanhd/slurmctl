@@ -353,7 +353,11 @@ task_list() {
 cmd_resubmit() {
   parse_args resubmit "$@"
   local id job rec wd commit argv list head rows rc=0
-  while IFS= read -r id <&3; do
+  local -a ids
+  # every id is read before a submit takes the lock of the record file, so that a list that holds it while it writes
+  # into this one ends
+  mapfile -t ids < <(input_ids)
+  for id in ${ids[@]+"${ids[@]}"}; do
     valid_id "$id" || { say "resubmit: not a job id: $id"; rc=1; continue; }
     job=${id%%_*}
     rec=$(jobs_records | awk -F'\t' -v j="$job" '$1 "" == j "" { r = $0 } END { if (r != "") print r }')
@@ -375,7 +379,7 @@ cmd_resubmit() {
       [ "$list" = - ] || SB_EXTRA=("--array=$list")
       cmd_submit ${SHQ_WORDS[@]+"${SHQ_WORDS[@]}"}
     ) </dev/null || rc=1
-  done 3< <(input_ids)
+  done
   return $rc
 }
 
