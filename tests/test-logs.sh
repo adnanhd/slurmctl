@@ -29,13 +29,13 @@ same "pack logs -n changes no file" "$before" "$(tree_sum "$L")"
 echo 77 >"$STUBS/sbatch.out"
 same "pack logs outside a job prints the packer's job id" 77 "$("$S" list logs --plain | "$S" pack logs)"
 check "the packer job is a singleton named by pack.name" grep -q -- '--job-name=slurmctl-pack --dependency=singleton' "$STUB_LOG"
-same "pack logs outside a job packs nothing itself" "$before" "$(tree_sum "$L" | grep -v ' \./'"$today"'/77\.')"
+same "pack logs outside a job packs nothing itself" "$before" "$(tree_sum "$L" | grep -v -e ' \./'"$today"'/77\.' -e ' \./\.days\.lock$')"
 
 export SLURM_JOB_ID=9
 plan=$("$S" pack logs -n 1001 1002 1003 1004)
 same "pack logs -n in a job prints the logs and their images" 7 "$(wc -l <<<"$plan")"
 check "pack logs -n in a job leaves out a queued job" test "$(grep -c '^1003' <<<"$plan")" = 0
-same "pack logs -n in a job changes no file" "$before" "$(tree_sum "$L" | grep -v ' \./'"$today"'/77\.')"
+same "pack logs -n in a job changes no file" "$before" "$(tree_sum "$L" | grep -v -e ' \./'"$today"'/77\.' -e ' \./\.days\.lock$')"
 packed=$("$S" pack logs 1001 1002 1003 1004 2>/dev/null)
 same "pack logs prints each packed log and its image" "$plan" "$packed"
 check "an image per month" test -f "$L/$m2.sqfs" -a -f "$L/$m1.sqfs" -a -f "$L/$m0.sqfs"

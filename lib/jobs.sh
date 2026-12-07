@@ -231,7 +231,7 @@ submit_lines() {
 
 cmd_submit() {
   local -a all=() logs=() canon=() cmd=() dirs=()
-  local day out err wd root id line rc=0 gpu a o tmp
+  local L day days= out err wd root id line rc=0 gpu a o tmp
   case ${1-} in -h | --help) help; return 0 ;; esac
   root=$(project_root)
   submit_parse "$@"
@@ -270,7 +270,7 @@ cmd_submit() {
   done
   wd=$(pwd -P)
   if opt_value --chdir "${all[@]}"; then case $VALUE in /*) wd=$VALUE ;; *) wd=$wd/$VALUE ;; esac; fi
-  day=$(logs_dir)/$(date +%Y-%m-%d)
+  L=$(logs_dir) day=$L/$(date +%Y-%m-%d)
   # the job's logs go to the day folder unless the options or the script name a file for either stream
   if opt_value --output "${all[@]}" || opt_value --error "${all[@]}"; then
     if opt_value --output "${all[@]}"; then out=$VALUE
@@ -291,14 +291,22 @@ cmd_submit() {
   cmd=(sbatch --parsable ${logs[@]+"${logs[@]}"} ${SB_OPTS[@]+"${SB_OPTS[@]}"})
   [ "$SB_FORM" != script ] || cmd+=("$SB_SCRIPT" ${SB_ARGS[@]+"${SB_ARGS[@]}"})
   if [ "$DRY" = 1 ]; then shq "${cmd[@]}"; return 0; fi
-  [ ${#logs[@]} -eq 0 ] && [ -z "${gpu-}" ] || mkdir -p "$day"
+  # the packer removes no day folder while a submit holds this lock, from making its folder until its job is recorded
+  if [ ${#logs[@]} -gt 0 ] || [ -n "${gpu-}" ]; then
+    mkdir -p "$L"
+    hold "$L/.days.lock" "$L" -s
+    days=$HELD
+    mkdir -p "$day"
+  fi
   line=$("${cmd[@]}") || rc=$?
   id=${line%%$'\n'*} id=${id%%;*}
-  [[ $id =~ ^[0-9]+$ ]] || return $rc
-  record "$id" "$(cluster_name)" "$(date '+%Y-%m-%d %H:%M')" "$root" "$wd" \
-    "$(git -C "$root" rev-parse HEAD 2>/dev/null)" "$(git -C "$root" branch --show-current 2>/dev/null)" \
-    "$(git -C "$root" remote get-url origin 2>/dev/null)" "$out" "$err" "$(shq "${canon[@]}")" | jobs_add >/dev/null
-  printf '%s\n' "$id"
+  if [[ $id =~ ^[0-9]+$ ]]; then
+    record "$id" "$(cluster_name)" "$(date '+%Y-%m-%d %H:%M')" "$root" "$wd" \
+      "$(git -C "$root" rev-parse HEAD 2>/dev/null)" "$(git -C "$root" branch --show-current 2>/dev/null)" \
+      "$(git -C "$root" remote get-url origin 2>/dev/null)" "$out" "$err" "$(shq "${canon[@]}")" | jobs_add >/dev/null
+    printf '%s\n' "$id"
+  fi
+  [ -z "$days" ] || exec {days}>&-
   return $rc
 }
 

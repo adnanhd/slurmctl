@@ -141,6 +141,30 @@ same "the image holds the logs it took in" "1001.out 1002.err 1002.out" \
 check "and no copy of it stays" test -z "$(find "$L" -maxdepth 1 -name '.*sqfs*')"
 rm -f "$L"/2026-01.sqfs
 
+# pack logs and submit: a day folder emptied by the packer stays while a job submitted into it waits, also when the
+# packer's day and the queue's are already the next one
+mkdir -p "$L/2026-03-31"
+echo "out of 1101" >"$L/2026-03-31/1101.out"
+: >"$STUBS/queue"
+midnight() {
+  if [ "$RUN" = 1 ]; then
+    FAKE_DAY=2026-04-01 SLURM_JOB_ID=9 SLOW_mksquashfs=2 "$S" pack logs 1101 >/dev/null 2>"$OUT/midnight.packer.err"
+    return
+  fi
+  while [ ! -e "$OUT/mksquashfs.started" ]; do sleep 0.01; done
+  FAKE_DAY=2026-03-31 QUEUE_DAY=2026-04-01 "$S" submit -- true
+}
+rm -f "$OUT/mksquashfs.started"
+at_once midnight 5 midnight
+same "a packer and four submits into the day it empties all exit 0" "$(zeros 5)" "$(rcs midnight 5)"
+check "the packer packed the ended job's log" test ! -e "$L/2026-03-31/1101.out"
+check "the day folder of the queued jobs stays" test -d "$L/2026-03-31"
+holding "$L/.days.lock"
+err=$("$S" submit -- true 2>&1 >/dev/null)
+wait "$HOLDER"
+same "a submit that waits for the day folders says so" "slurmctl: waiting for $L" "$err"
+rm "$CONF"
+
 # pack logs, list logs and cat: readers of the day folders while a packer empties and removes them
 : >"$STUBS/queue"
 for d in $(seq -w 1 24); do mkdir -p "$L/2026-02-$d" && echo "log $d" >"$L/2026-02-$d/12$d.out"; done

@@ -168,20 +168,25 @@ cmd_pack_logs() {
 
 # pack_submit DIR ID...: submit the packer as a job that runs pack logs ID...; one such job runs at a time
 pack_submit() {
-  local L=$1 day v
+  local L=$1 day v fd rc=0
   shift
   day=$L/$(date +%Y-%m-%d)
   local -a cmd=(sbatch --parsable "--job-name=$(conf pack.name)" --dependency=singleton)
   for v in time mem partition; do [ -z "$(conf "pack.$v")" ] || cmd+=("--$v=$(conf "pack.$v")"); done
   cmd+=(-o "$day/%j.out" -e "$day/%j.err" "--wrap=exec $(shq "$SLURMCTL_SELF" pack logs "$@")")
   if [ "$DRY" = 1 ]; then shq "${cmd[@]}"; return; fi
+  mkdir -p "$L"
+  hold "$L/.days.lock" "$L" -s
+  fd=$HELD
   mkdir -p "$day"
-  "${cmd[@]}" | cut -d';' -f1
+  "${cmd[@]}" | cut -d';' -f1 || rc=$?
+  exec {fd}>&-
+  return $rc
 }
 
 # pack_run DIR ID...: fold the plain logs of the ended jobs among IDs into the month images of DIR
 pack_run() {
-  local L=$1 active plan month img new stage day keep n=0
+  local L=$1 active plan month img new stage day keep fd n=0
   shift
   command -v mksquashfs >/dev/null && command -v unsquashfs >/dev/null ||
     die "pack logs: mksquashfs and unsquashfs are not installed on $(hostname)"
@@ -232,11 +237,24 @@ pack_run() {
   done
   [ "$DRY" = 0 ] || return 0
   rmdir "$L/.stage" 2>/dev/null || true
-  # an emptied day folder goes unless a queued job was submitted that day or it is today
-  keep=$(date +%Y-%m-%d; awk '{ print substr($2, 1, 10) }' <<<"$active")
-  for day in "${days[@]}"; do
-    grep -qxF "${day##*/}" <<<"$keep" || rmdir "$day" 2>/dev/null || true
-  done
+  # an emptied day folder goes unless it is today, or a queued job was submitted that day or logs into it by its
+  # record; a submit holds the lock of the day folders from making its folder until its job is recorded, so the
+  # queue read under the lock holds each job that may log into one
+  hold "$L/.days.lock" "$L"
+  fd=$HELD
+  if active=$(squeue -u "$USER" -h -o '%F %V'); then
+    keep=$(date +%Y-%m-%d; awk '{ print substr($2, 1, 10) }' <<<"$active"
+      jobs_records | ACTIVE=$active REC_L=$(tsv_esc "$L") awk -F'\t' '
+        BEGIN { n = split(ENVIRON["ACTIVE"], a, "\n"); for (i = 1; i <= n; i++) { split(a[i], f, " "); q[f[1]] = 1 }
+                l = ENVIRON["REC_L"] "/" }
+        ($1 in q) { for (i = 9; i <= 10; i++) if (index($i, l) == 1) { d = substr($i, length(l) + 1); sub(/\/.*/, "", d); print d } }')
+    for day in "${days[@]}"; do
+      grep -qxF "${day##*/}" <<<"$keep" || rmdir "$day" 2>/dev/null || true
+    done
+  else
+    say "pack logs: squeue failed; no day folder removed"
+  fi
+  exec {fd}>&-
   say "packed $n logs"
   retain "$L"
 }

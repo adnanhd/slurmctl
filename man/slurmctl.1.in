@@ -90,6 +90,7 @@ a login node; inside the job it holds a lock in \fBlogs.dir\fR while it appends 
 then takes the image's place, and then deletes the oldest whole images beyond \fBlogs.keep_months\fR months or
 \fBlogs.keep_logs\fR logs.
 A log goes into the image of the month its job was submitted in, once the job has left the queue.
+An emptied day folder goes unless it is today, or a job in the queue was submitted that day or logs into it.
 .B cat
 prints plain logs and extracts packed ones with
 .BR unsquashfs .
