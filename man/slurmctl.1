@@ -30,6 +30,14 @@ ids, \fBupdate\fR the settings it changed, \fBadd jobs\fR the records it added, 
 its image, \fBremove leftovers\fR each path and its kind.
 With \fB\-n\fR it prints what it would do and changes nothing.
 .PP
+Runs at once end as the same runs one after another.
+A run that adds to the record file holds the lock beside it, and a submit holds the lock of the day folders from
+making its folder until its job is recorded; a run that must wait for another says so on standard error, as
+\fBslurmctl: waiting for\fR \fIPATH\fR.
+The record file, options.tsv and the month images are replaced whole, so that a reader sees each before or after a
+change, and a log or file that another run moves or removes while a command reads is read where it went or left
+out.
+.PP
 .B resubmit
 \fIID\fR submits the recorded words of a job again from its working folder; for an array job it sets
 \fB\-\-array\fR to the tasks in the states of \fBjobs.resubmit\fR, and \fIID\fR_\fITASK\fR submits that task.
@@ -450,11 +458,17 @@ When set, a terminal gets no colors.
 The record file: id, cluster, submitted, project, working folder, commit, branch, remote, output and error
 paths, and the submit arguments of each job, with a header line, sorted by id.
 .TP
+.I $SLURMCTL_STATE_DIR/.jobs.tsv.lock
+The lock of the record file.
+.TP
 .I logs.dir/<YYYY\-MM\-DD>/
 The plain logs of the jobs submitted that day.
 .TP
 .I logs.dir/<YYYY\-MM>.sqfs
 The packed logs of one month.
+.TP
+.I logs.dir/.lock\fR, \fIlogs.dir/.days.lock
+The locks of the packer and of the day folders.
 .TP
 .I $SLURMCTL_CACHE_DIR/<KIND>.tsv
 The records the last \fBlist\fR \fIKIND\fR printed, and options.tsv, the options of sbatch.
