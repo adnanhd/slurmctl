@@ -68,4 +68,12 @@ hist=$(cd "$P" && "$S" list history)
 same "history: the branch x\\u0001y is x\\x01y" 'x\x01y' "$(cut -f7 <<<"$hist")"
 same "history: the repo a\\tb is a tab" 'a\tb' "$(cut -f8 <<<"$hist")"
 same "history: \\n \\u00fc \\\\ \\\" \\/ in a path come back as written" "$(reference $'/o\nut \xc3\xbc \\ "q" /')" "$(cut -f9 <<<"$hist")"
+# a recorded output file pattern is a name with specifiers: its own text and the values filled in match as written
+work=$(pwd -P)
+printf '200\ttruba\t%s 10:00\t%s\t%s\t\t\t\t%s\t%s\t-\n' "$(date +%Y-%m-%d)" "$work" "$work" \
+  "$work/run[1] *?(x)\\\\z-%u-%j.out" "$work/run[1] *?(x)\\\\z-%u-%j.out" | "$S" add jobs >/dev/null
+echo "real of 200" >"$work/run[1] *?(x)\\z-a&b\\c-200.out"
+echo "decoy of 200" >"$work/run1 QQ(x)z-a&bc-200.out"
+same "cat finds the log the pattern names, globbing neither its text nor the user" "real of 200" \
+  "$(USER='a&b\c' "$S" cat 200 2>&1)"
 finish

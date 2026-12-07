@@ -47,12 +47,23 @@ cmd_list_logs() {
   return $rc
 }
 
-# expand_pattern PATTERN JOB TASK: an output file pattern of the batch command with the job's values, others as *
+# expand_pattern PATTERN JOB TASK: an output file pattern of the batch command as a glob: its text and the job's values
+# matched as written, the other specifiers as *
 expand_pattern() {
-  local p=$1
-  p=${p//%%/$'\x01'} p=${p//%A/$2} p=${p//%j/$2} p=${p//%u/$USER} p=${p//%a/${3:-*}}
-  p=$(sed 's/%[0-9]*[a-zA-Z]/*/g' <<<"$p")
-  printf '%s' "${p//$'\x01'/%}"
+  P=$1 J=$2 T=$3 LC_ALL=C awk 'function lit(s) { gsub(/[][\\*?(]/, "\\\\&", s); return s }
+    BEGIN {
+      p = ENVIRON["P"]
+      while (p != "") {
+        if (substr(p, 1, 2) == "%%") { o = o "%"; n = 2 }
+        else if (match(p, /^%[0-9]*[a-zA-Z]/)) {
+          s = substr(p, 2, RLENGTH - 1); n = RLENGTH
+          o = o (s == "A" || s == "j" ? lit(ENVIRON["J"]) : s == "u" ? lit(ENVIRON["USER"]) : \
+                 s == "a" && ENVIRON["T"] != "" ? lit(ENVIRON["T"]) : "*")
+        } else { o = o lit(substr(p, 1, 1)); n = 1 }
+        p = substr(p, n + 1)
+      }
+      printf "%s", o
+    }'
 }
 
 # all_logs: the records of every log, plain and packed, read once per run
