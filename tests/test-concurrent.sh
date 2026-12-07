@@ -212,4 +212,25 @@ same "eight readers of a sample half written read the samples before it" "$(prin
 printf '0\t81559\n' >>"$L/$day/7001.gpu.tsv"
 same "and once it is whole, the sample with it" 20971520000 "$(usage)"
 
+# list leftovers, list history and remove leftovers: removals of one set of files at once, and walks over them
+mkdir -p "$HOME/.slurm/log"
+for i in $(seq 1 200); do : >"$HOME/.slurm/log/$i.out"; done
+for i in $(seq 1 20); do printf '{"job_id":"%s","script":"wrap","created":"2026-03-01T09:00:00+03:00"}\n' $((8000 + i)) >"$HOME/.slurm/log/-p$i.slurm.log"; done
+"$S" list history | "$S" add jobs >/dev/null
+"$S" list leftovers >"$OUT/leftovers"
+gone() {
+  local out rc
+  if [ "$RUN" -le 4 ]; then "$S" remove leftovers <"$OUT/leftovers" 2>/dev/null; : >"$OUT/gone.done.$RUN"; return; fi
+  while [ "$(ls "$OUT"/gone.done.* 2>/dev/null | wc -l)" -lt 4 ]; do
+    out=$("$S" list leftovers 2>&1) && rc=0 || rc=$?
+    [ "$rc" = 0 ] && ! grep -vxFf "$OUT/leftovers" <<<"$out" | grep -q . || echo "list leftovers: $rc ${out:0:200}" >&2
+    out=$("$S" list history 2>&1) && rc=0 || rc=$?
+    [ "$rc" = 0 ] && ! grep -v '^80[0-2][0-9]	truba	2026-03-01 09:00	' <<<"$out" | grep -q . || echo "list history: $rc ${out:0:200}" >&2
+  done
+}
+at_once gone 8 gone
+same "four removals at once report each file once, as one after another would" "$(cut -f1,2 "$OUT/leftovers" | sort)" \
+  "$(cat "$OUT"/gone.[1-4].out | sort)"
+same "and remove every file" "" "$(find "$HOME/.slurm" -type f)"
+same "readers of the files they remove exit 0 and print only files there were" "" "$(cat "$OUT"/gone.[5-8].err)"
 finish

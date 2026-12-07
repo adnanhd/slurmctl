@@ -9,9 +9,11 @@ legacy_dirs() {
   done
 }
 
-# history_records FILE: the jobs of an older history file, one JSON object per line, as records of the record file
+# history_records FILE: the jobs of an older history file, one JSON object per line, as records of the record file;
+# none of a file that another run removes meanwhile
 history_records() {
-  local key here project
+  local key here project text
+  text=$(cat -- "$1" 2>/dev/null) || return 0
   key=$(basename "$1" .slurm.log) here=$(project_root)
   # the file is named for its project's path with / as -; a job's script under that path gives the path back
   project=$(KEY=$key HERE=$here awk '
@@ -19,7 +21,7 @@ history_records() {
     BEGIN { k = ENVIRON["KEY"]; here = ENVIRON["HERE"]; if (key(here) == k) { print here; exit } }
     { i = index($0, "\"script\":\"/"); if (!i) next
       d = substr($0, i + 10); sub(/".*/, "", d)
-      while (sub(/\/[^\/]*$/, "", d) && d != "") if (key(d) == k) { print d; exit } }' "$1")
+      while (sub(/\/[^\/]*$/, "", d) && d != "") if (key(d) == k) { print d; exit } }' <<<"$text")
   CLUSTER_NAME=$(cluster_name) PROJECT=$project LC_ALL=C awk "$AWK_ESC"'
     BEGIN { cluster = ENVIRON["CLUSTER_NAME"]; project = ENVIRON["PROJECT"] }
     # get KEY: the JSON string of KEY, its escapes undone, a \uXXXX as its UTF-8 bytes
@@ -61,7 +63,7 @@ history_records() {
       wd = project; if (wd == "" && script ~ /^\//) { wd = script; sub(/\/[^\/]*$/, "", wd) }
       print id "\t" cluster "\t" substr(created, 1, 10) " " substr(created, 12, 5) "\t" esc(project) "\t" esc(wd) "\t" \
         get("commit") "\t" esc(get("branch")) "\t" esc(get("repo")) "\t" esc(get("out_path")) "\t" esc(get("err_path")) "\t" esc(argv)
-    }' "$1"
+    }' <<<"$text"
 }
 
 cmd_list_history() {

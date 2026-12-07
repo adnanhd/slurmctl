@@ -285,13 +285,14 @@ retain() {
   done
 }
 
-# leftovers: PATH KIND SIZE MODIFIED for each file of the older layout in the folders of logs.legacy
+# leftovers: PATH KIND SIZE MODIFIED for each file of the older layout in the folders of logs.legacy; a file another
+# run removes during the walk is left out
 leftovers() {
   local dir
   for dir in $(conf logs.legacy); do
     case $dir in "~" | "~/"*) dir=$HOME${dir#"~"} ;; esac
     [ -d "$dir" ] || continue
-    find "$dir" -mindepth 1 -maxdepth 1 -type f -printf '%p\t%f\t%s\t%TY-%Tm-%Td %TH:%TM\n'
+    find "$dir" -ignore_readdir_race -mindepth 1 -maxdepth 1 -type f -printf '%p\t%f\t%s\t%TY-%Tm-%Td %TH:%TM\n'
   done | awk -F'\t' -v OFS='\t' '
     $2 ~ /\.slurm\.log$/ { k = "history" }
     $2 ~ /^\.slurmctl_gpu_wrapper_[0-9]+\.sh$/ { k = "wrapper" }
@@ -307,7 +308,7 @@ cmd_list_leftovers() {
 
 cmd_remove_leftovers() {
   parse_args "remove leftovers" "$@"
-  local p kind n=0 rc=0
+  local p kind err n=0 rc=0
   local -A known=()
   while IFS=$'\t' read -r p kind _; do known[$p]=$kind; done < <(leftovers)
   while IFS= read -r p; do
@@ -318,7 +319,12 @@ cmd_remove_leftovers() {
       rc=1
       continue
     fi
-    [ "$DRY" = 1 ] || rm -f -- "$p" || { rc=1; continue; }
+    # a leftover that another run removed meanwhile is no leftover, as for a run after it
+    if [ "$DRY" = 0 ] && ! err=$(rm -- "$p" 2>&1); then
+      if [ -e "$p" ] || [ -L "$p" ]; then say "$err"; else say "remove leftovers: not a leftover: $p"; fi
+      rc=1
+      continue
+    fi
     record "$p" "$kind"
     n=$((n + 1))
   done < <(input_ids)
