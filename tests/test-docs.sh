@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The help, man page and README come from lib/spec.tsv and lib/defaults.toml, and match them.
+# The help, the man page, the site and the README come from lib/spec.tsv and lib/defaults.toml, and match them.
 set -u
 . "$(dirname "$0")/lib.sh"
 sandbox
@@ -17,7 +17,21 @@ check "an unknown command is a usage error" test "$rc" -eq 2
 "$S" list config --bogus 2>/dev/null && rc=0 || rc=$?
 check "an unknown option is a usage error" test "$rc" -eq 2
 
-same "man page is current" "$(SLURMCTL_HOME=$ROOT bash -c '. "$SLURMCTL_HOME/lib/core.sh"; man_page "$SLURMCTL_HOME/man/slurmctl.1.in"')" "$(cat "$ROOT/man/slurmctl.1")"
+# make docs, run in a copy, writes the page's commands, options and settings from the spec and the defaults, then the man
+# page and the site from the page with pandoc, and they are the committed files
+check "pandoc is installed" command -v pandoc
+copy=$SANDBOX/copy
+mkdir -p "$copy"
+cp -r "$ROOT/docs" "$ROOT/lib" "$ROOT/man" "$ROOT/site" "$ROOT/Makefile" "$copy/"
+make -s -C "$copy" docs >"$SANDBOX/make.out" 2>"$SANDBOX/make.err" && rc=0 || rc=$?
+check "make docs exits 0" test "$rc" -eq 0
+same "make docs prints nothing" "" "$(cat "$SANDBOX/make.out" "$SANDBOX/make.err")"
+same "docs/slurmctl.rst is current" "$(cat "$copy/docs/slurmctl.rst")" "$(cat "$ROOT/docs/slurmctl.rst")"
+same "man page is current" "$(cat "$copy/man/slurmctl.1")" "$(cat "$ROOT/man/slurmctl.1")"
+same "site page is current" "$(cat "$copy/site/slurmctl/index.html")" "$(cat "$ROOT/site/slurmctl/index.html")"
+make -s -C "$copy" docs >/dev/null 2>&1
+same "a second make docs changes nothing" "$(cat "$copy/man/slurmctl.1" "$copy/docs/slurmctl.rst")" \
+  "$(cat "$ROOT/man/slurmctl.1" "$ROOT/docs/slurmctl.rst")"
 same "README help is current" "$out" "$(sed -n '/^<!-- help -->$/,/^<!-- \/help -->$/p' "$ROOT/README.md" | sed '1,2d;$d' | sed '$d')"
 
 # every option a synopsis lists has an opt line, and every opt line is used by a command or before one

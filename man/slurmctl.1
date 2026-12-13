@@ -1,541 +1,657 @@
-.\" Template of slurmctl.1: `make man` fills in the commands and options from lib/spec.tsv and the settings from
-.\" lib/defaults.toml.
-.TH SLURMCTL 1 2026-12-13 "slurmctl" "User Commands"
+.TH "slurmctl" "1" "" "slurmctl" "User Commands"
 .SH NAME
-slurmctl \- submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs
+slurmctl \- submit Slurm jobs with their git commit, and list and act on
+jobs, nodes, accounts and logs
 .SH SYNOPSIS
-.B slurmctl
-[\fIOPTION\fR...] \fICOMMAND\fR ...
+\f[B]slurmctl\f[R] [\f[I]OPTION\f[R]...]
+\f[I]COMMAND\f[R] ...
 .SH DESCRIPTION
-.B slurmctl
-submits jobs with
-.BR sbatch ,
-the git commit, branch and remote of the folder it was submitted from in the job's comment, and lists jobs,
-tasks, nodes, partitions, accounts and logs as records that its write commands read back.
-It keeps no record of its own: it reads every job from
-.BR squeue ,
-.BR sacct ,
-.B scontrol
-and
-.BR sstat ,
-so that a job submitted with
-.B sbatch
-itself is listed, resubmitted and has its logs found like one it submitted.
+\f[B]slurmctl\f[R] submits jobs with \f[B]sbatch\f[R], the git commit,
+branch and remote of the folder it was submitted from in the job\(aqs
+comment, and lists jobs, tasks, nodes, partitions, accounts and logs as
+records that its write commands read back.
+It keeps no record of its own: it reads every job from \f[B]squeue\f[R],
+\f[B]sacct\f[R], \f[B]scontrol\f[R] and \f[B]sstat\f[R], so that a job
+submitted with \f[B]sbatch\f[R] itself is listed, resubmitted and has
+its logs found like one it submitted.
 .PP
-A
-.B list
-command prints records on standard output, one per line, fields separated by tabs, the id first.
-On a terminal the records are aligned under a header and their states are colored; piped, they are plain
-tab-separated lines without a header, and an empty answer prints nothing.
-Backslash, tab, newline, carriage return and other control bytes in a field are written as
-\fB\e\e\fR, \fB\et\fR, \fB\en\fR, \fB\er\fR and \fB\ex\fINN\fR.
+A \f[B]list\f[R] command prints records on standard output, one per
+line, fields separated by tabs, the id first.
+On a terminal the records are aligned under a header and their states
+are colored; piped, they are plain tab\-separated lines without a
+header, and an empty answer prints nothing.
+Backslash, tab, newline, carriage return and other control bytes in a
+field are written as \f[B]\(rs\(rs\f[R], \f[B]\(rst\f[R],
+\f[B]\(rsn\f[R], \f[B]\(rsr\f[R] and \f[B]\(rsx\f[R]\f[I]NN\f[R].
 Messages go to standard error.
 .PP
-A write command (\fBcancel\fR, \fBresubmit\fR, \fBupdate\fR, \fBpack logs\fR) acts on the ids given as
-arguments, or, given none, on the first field of each record on standard input; with neither it does nothing.
-It prints the records it acted on: \fBcancel\fR the ids it passed to \fBscancel\fR, \fBresubmit\fR the new job
-ids, \fBupdate\fR the settings it changed, \fBpack logs\fR each log and its image.
-With \fB\-n\fR it prints what it would do and changes nothing.
+A write command (\f[B]cancel\f[R], \f[B]resubmit\f[R], \f[B]update\f[R],
+\f[B]pack logs\f[R]) acts on the ids given as arguments, or, given none,
+on the first field of each record on standard input; with neither it
+does nothing.
+It prints the records it acted on: \f[B]cancel\f[R] the ids it passed to
+\f[B]scancel\f[R], \f[B]resubmit\f[R] the new job ids, \f[B]update\f[R]
+the settings it changed, \f[B]pack logs\f[R] each log and its image.
+With \f[B]\-n\f[R] it prints what it would do and changes nothing.
 .PP
 Runs at once end as the same runs one after another.
-A submit holds the lock of the day folders from making its folder until its job is queued; a run that must wait
-for another says so on standard error, as \fBslurmctl: waiting for\fR \fIPATH\fR.
-options.tsv and the images of the logs are replaced whole, so that a reader sees each before or after a change,
-and a log or file that another run moves or removes while a command reads is read where it went or left out.
+A submit holds the lock of the day folders from making its folder until
+its job is queued; a run that must wait for another says so on standard
+error, as \f[B]slurmctl: waiting for\f[R] \f[I]PATH\f[R].
+options.tsv and the images of the logs are replaced whole, so that a
+reader sees each before or after a change, and a log or file that
+another run moves or removes while a command reads is read where it went
+or left out.
 .PP
-.B resubmit
-\fIID\fR submits a job again from its working folder with the words of the submit line accounting keeps: its
-options but \fB\-\-parsable\fR, \fB\-\-array\fR, \fB\-\-chdir\fR and the logs of a day folder, its comment but
-the items \fBsubmit\fR writes, and its script and arguments or its job text; for an array job it sets
-\fB\-\-array\fR to the tasks in the states of \fBjobs.resubmit\fR, and \fIID\fR_\fITASK\fR submits that task.
-Slurm keeps a submit line as its words joined by spaces: the job text of \fB\-\-wrap\fR, of \fB\-\-\fR \fICMD\fR
-and of lines comes back whole, a value before it comes back with its words joined by single spaces, and one with
-a blank before a script does not come back.
+\f[B]resubmit\f[R] \f[I]ID\f[R] submits a job again from its working
+folder with the words of the submit line accounting keeps: its options
+but \f[B]\-\-parsable\f[R], \f[B]\-\-array\f[R], \f[B]\-\-chdir\f[R] and
+the logs of a day folder, its comment but the items \f[B]submit\f[R]
+writes, and its script and arguments or its job text; for an array job
+it sets \f[B]\-\-array\f[R] to the tasks in the states of
+\f[B]jobs.resubmit\f[R], and \f[I]ID\f[R]_\f[I]TASK\f[R] submits that
+task.
+Slurm keeps a submit line as its words joined by spaces: the job text of
+\f[B]\-\-wrap\f[R], of \f[B]\-\-\f[R] \f[I]CMD\f[R] and of lines comes
+back whole, a value before it comes back with its words joined by single
+spaces, and one with a blank before a script does not come back.
 A job accounting lacks cannot be resubmitted.
-Times in records are \fIYYYY\-MM\-DD HH:MM\fR in local time.
+Times in records are \f[I]YYYY\-MM\-DD HH:MM\f[R] in local time.
 .PP
-The project of a command is the git top level of the current folder, or the current folder outside a
-repository; \fB\-C\fR \fIDIR\fR runs the command in \fIDIR\fR.
-The project of a job is the \fBproject\fR item of its comment, else its working folder and the project it is in.
+The project of a command is the git top level of the current folder, or
+the current folder outside a repository; \f[B]\-C\f[R] \f[I]DIR\f[R]
+runs the command in \f[I]DIR\f[R].
+The project of a job is the \f[B]project\f[R] item of its comment, else
+its working folder and the project it is in.
 .PP
-Each \fBlist\fR \fIKIND\fR keeps the records it printed in the cache folder as \fIKIND\fR.tsv, \fBlist nodes\fR
-only when it lists every node, and \fBsubmit\fR keeps the options of \fBsbatch \-\-help\fR there as options.tsv.
-Tab completion reads only these files and runs no Slurm command: it offers the ids of the last \fBlist jobs\fR,
-the partitions, nodes, QOS and accounts of the last lists of those kinds, and nothing that no list has printed
-yet.
+Each \f[B]list\f[R] \f[I]KIND\f[R] keeps the records it printed in the
+cache folder as \f[I]KIND\f[R].tsv, \f[B]list nodes\f[R] only when it
+lists every node, and \f[B]submit\f[R] keeps the options of \f[B]sbatch
+\-\-help\f[R] there as options.tsv.
+Tab completion reads only these files and runs no Slurm command: it
+offers the ids of the last \f[B]list jobs\f[R], the partitions, nodes,
+QOS and accounts of the last lists of those kinds, and nothing that no
+list has printed yet.
 .PP
 A typo is an error that names the input and the closest valid spelling.
-A setting of the user that the defaults lack, an unknown command, kind or option, a value of \fB\-\-state\fR or
-\fB\-\-partition\fR that does not exist, a partition, QOS, account or node in the options of \fBsubmit\fR or a
-value of \fBupdate\fR that the lists of those kinds lack (see \fBsubmit.values\fR and \fBupdate.values\fR), and a
-\fIKEY\fR of \fBupdate\fR outside \fBupdate.keys\fR exit with status 2 before anything is done.
-The lists are read from the cache; a value the cache lacks runs the list once more before it counts as wrong.
-An id or name argument that matches nothing (a job the queue and accounting lack, a node, an account, a log)
-exits with status 1 while the other arguments still act; a filter that leaves nothing is an empty answer.
+A setting of the user that the defaults lack, an unknown command, kind
+or option, a value of \f[B]\-\-state\f[R] or \f[B]\-\-partition\f[R]
+that does not exist, a partition, QOS, account or node in the options of
+\f[B]submit\f[R] or a value of \f[B]update\f[R] that the lists of those
+kinds lack (see \f[B]submit.values\f[R] and \f[B]update.values\f[R]),
+and a \f[I]KEY\f[R] of \f[B]update\f[R] outside \f[B]update.keys\f[R]
+exit with status 2 before anything is done.
+The lists are read from the cache; a value the cache lacks runs the list
+once more before it counts as wrong.
+An id or name argument that matches nothing (a job the queue and
+accounting lack, a node, an account, a log) exits with status 1 while
+the other arguments still act; a filter that leaves nothing is an empty
+answer.
 .SS Submitting
-.B submit
-passes every option to
-.BR sbatch ,
-before or after \fISCRIPT\fR, and the words after \fISCRIPT\fR to the script; after \fISCRIPT\fR, \fB\-\-\fR
-ends the options.
-Given \fB\-\-\fR before any script, it submits \fICMD\fR [\fIARG\fR...] as the whole job, each word quoted for
-.BR sh .
-Given neither, it reads command lines for \fBsh\fR on standard input: one line is a job that runs it, several
-lines are one array, \fB\-\-array=0\-\fR\fIN\-1\fR, whose task \fII\fR runs line \fII\fR+1; the job is named
-after the first command, and \fBupdate\fR \fIID\fR \fBArrayTaskThrottle=\fR\fIN\fR limits the tasks that run
-at once.
-Without a script, \fB\-\-\fR or lines it submits nothing.
-Its own options are \fB\-\-dry\-run\fR, which prints the sbatch command and submits nothing, and the
-global \fB\-n\fR before the command; \fB\-n\fR after it is the sbatch option.
-The options of sbatch, among them \fB\-\-input\fR \fIFILE\fR for the job's standard input and
-\fB\-\-wait\fR, come from \fBsbatch \-\-help\fR.
+\f[B]submit\f[R] passes every option to \f[B]sbatch\f[R], before or
+after \f[I]SCRIPT\f[R], and the words after \f[I]SCRIPT\f[R] to the
+script; after \f[I]SCRIPT\f[R], \f[B]\-\-\f[R] ends the options.
+Given \f[B]\-\-\f[R] before any script, it submits \f[I]CMD\f[R]
+[\f[I]ARG\f[R]...]
+as the whole job, each word quoted for \f[B]sh\f[R].
+Given neither, it reads command lines for \f[B]sh\f[R] on standard
+input: one line is a job that runs it, several lines are one array,
+\f[B]\-\-array=0\-\f[R]\f[I]N\-1\f[R], whose task \f[I]I\f[R] runs line
+\f[I]I\f[R]+1; the job is named after the first command, and
+\f[B]update\f[R] \f[I]ID\f[R] \f[B]ArrayTaskThrottle=\f[R]\f[I]N\f[R]
+limits the tasks that run at once.
+Without a script, \f[B]\-\-\f[R] or lines it submits nothing.
+Its own options are \f[B]\-\-dry\-run\f[R], which prints the sbatch
+command and submits nothing, and the global \f[B]\-n\f[R] before the
+command; \f[B]\-n\f[R] after it is the sbatch option.
+The options of sbatch, among them \f[B]\-\-input\f[R] \f[I]FILE\f[R] for
+the job\(aqs standard input and \f[B]\-\-wait\f[R], come from
+\f[B]sbatch \-\-help\f[R].
 .PP
-Unless the options or the script's \fB#SBATCH\fR lines name an output or error file, the job writes
-\fI<job>.out\fR and \fI<job>.err\fR, or \fI<job>_<task>.out\fR and \fI<job>_<task>.err\fR for an array, into
-the subfolder of \fBlogs.dir\fR named for the day of submission.
-When \fBlogs.gpu_seconds\fR is set, a \fB\-\-\fR job also appends a GPU sample to \fI<job>.gpu.tsv\fR
-beside them, each task of an array to \fI<job>_<task>.gpu.tsv\fR.
-A job named for its command has each blank of the command's name as \fB_\fR.
-.B submit
-prints the job id.
+Unless the options or the script\(aqs \f[B]#SBATCH\f[R] lines name an
+output or error file, the job writes \f[I]<job>.out\f[R] and
+\f[I]<job>.err\f[R], or \f[I]<job>_<task>.out\f[R] and
+\f[I]<job>_<task>.err\f[R] for an array, into the subfolder of
+\f[B]logs.dir\f[R] named for the day of submission.
+When \f[B]logs.gpu_seconds\f[R] is set, a \f[B]\-\-\f[R] job also
+appends a GPU sample to \f[I]<job>.gpu.tsv\f[R] beside them, each task
+of an array to \f[I]<job>_<task>.gpu.tsv\f[R].
+A job named for its command has each blank of the command\(aqs name as
+\f[B]_\f[R].
+\f[B]submit\f[R] prints the job id.
 .SS Comment
-The comment of a job \fBsubmit\fR sends holds the items \fBcommit\fR, \fBbranch\fR, \fBremote\fR (of
-\fBorigin\fR) and \fBproject\fR of the folder it was submitted from, those git knows, then the items of
-\fB\-\-comment\fR on the command line or else in the script's \fB#SBATCH\fR lines, such as a row or run id; an
-item of the user replaces the one of \fBsubmit\fR with its key.
-Items are \fIKEY\fR=\fIVALUE\fR or text, separated by commas; in an item, a blank, a control byte, a comma and a
-\fB%\fR that starts no \fB%\fR\fIXX\fR are written \fB%\fR\fIXX\fR, the byte in hexadecimal.
-Accounting keeps the comment where \fBAccountingStoreFlags\fR holds \fBjob_comment\fR; elsewhere
-.B slurmctl
-reads it from the \fB\-\-comment\fR word of the submit line, which accounting always keeps.
+The comment of a job \f[B]submit\f[R] sends holds the items
+\f[B]commit\f[R], \f[B]branch\f[R], \f[B]remote\f[R] (of
+\f[B]origin\f[R]) and \f[B]project\f[R] of the folder it was submitted
+from, those git knows, then the items of \f[B]\-\-comment\f[R] on the
+command line or else in the script\(aqs \f[B]#SBATCH\f[R] lines, such as
+a row or run id; an item of the user replaces the one of
+\f[B]submit\f[R] with its key.
+Items are \f[I]KEY\f[R]=\f[I]VALUE\f[R] or text, separated by commas; in
+an item, a blank, a control byte, a comma and a \f[B]%\f[R] that starts
+no \f[B]%\f[R]\f[I]XX\f[R] are written \f[B]%\f[R]\f[I]XX\f[R], the byte
+in hexadecimal.
+Accounting keeps the comment where \f[B]AccountingStoreFlags\f[R] holds
+\f[B]job_comment\f[R]; elsewhere \f[B]slurmctl\f[R] reads it from the
+\f[B]\-\-comment\f[R] word of the submit line, which accounting always
+keeps.
 .SS Logs
-.BR "list logs" ,
-.B cat
-and
-.B pack logs
-find the out and err of a job where Slurm says they are: for a job of the queue, the patterns \fBsqueue\fR holds;
-for an ended one, those accounting holds from Slurm 23.11 on, else the \fB\-\-output\fR and \fB\-\-error\fR of its
-submit line, then of the \fB#SBATCH\fR lines of its script, else Slurm's \fIslurm\-%j.out\fR, or
-\fIslurm\-%A_%a.out\fR for an array; the err is the out when the job names no err.
-The specifiers \fB%j\fR, \fB%A\fR, \fB%a\fR, \fB%b\fR, \fB%x\fR, \fB%u\fR, \fB%N\fR (the first node) and
-\fB%%\fR are filled in, and a file name with another one matches what Slurm wrote in its place.
+\f[B]list logs\f[R], \f[B]cat\f[R] and \f[B]pack logs\f[R] find the out
+and err of a job where Slurm says they are: for a job of the queue, the
+patterns \f[B]squeue\f[R] holds; for an ended one, those accounting
+holds from Slurm 23.11 on, else the \f[B]\-\-output\f[R] and
+\f[B]\-\-error\f[R] of its submit line, then of the \f[B]#SBATCH\f[R]
+lines of its script, else Slurm\(aqs \f[I]slurm\-%j.out\f[R], or
+\f[I]slurm\-%A_%a.out\f[R] for an array; the err is the out when the job
+names no err.
+The specifiers \f[B]%j\f[R], \f[B]%A\f[R], \f[B]%a\f[R], \f[B]%b\f[R],
+\f[B]%x\f[R], \f[B]%u\f[R], \f[B]%N\f[R] (the first node) and
+\f[B]%%\f[R] are filled in, and a file name with another one matches
+what Slurm wrote in its place.
 A pending job has no logs yet.
 .PP
-.B pack logs
-folds the files of the day folders of \fBlogs.dir\fR named for its jobs, their logs and GPU samples, into one
-squashfs image per month, \fI<YYYY\-MM>.sqfs\fR in \fBlogs.dir\fR, or per ISO week, \fI<YYYY>\-W<WW>.sqfs\fR, with
-\fB\-\-period week\fR or \fBpack.period\fR: each file into the image of its day folder, as \fIDAY\fR/\fINAME\fR,
-or \fIDAY\fR_\fIN\fR/\fINAME\fR for a day folder packed into the image once more; then it removes the files it
-packed.
-A log outside the day folders, such as one in a project folder, stays as it is, and a job whose plain logs are all
-there is left out without an error.
+\f[B]pack logs\f[R] folds the files of the day folders of
+\f[B]logs.dir\f[R] named for its jobs, their logs and GPU samples, into
+one squashfs image per month, \f[I]<YYYY\-MM>.sqfs\f[R] in
+\f[B]logs.dir\f[R], or per ISO week, \f[I]<YYYY>\-W<WW>.sqfs\f[R], with
+\f[B]\-\-period week\f[R] or \f[B]pack.period\f[R]: each file into the
+image of its day folder, as \f[I]DAY\f[R]/*NAME*, or
+\f[I]DAY\f[R]_\f[I]N\f[R]/*NAME* for a day folder packed into the image
+once more; then it removes the files it packed.
+A log outside the day folders, such as one in a project folder, stays as
+it is, and a job whose plain logs are all there is left out without an
+error.
 A job of the queue keeps its files.
-Outside a Slurm job it submits a job named \fBpack.name\fR with \fB\-\-dependency=singleton\fR that runs
-\fBpack logs\fR with the period and the job ids of its input, so that one packer at a time writes the images and
-none runs on a login node; inside the job it holds a lock in \fBlogs.dir\fR while it appends to a copy of each
-image, which then takes the image's place, and then deletes the oldest whole images beyond \fBlogs.keep_months\fR
-months or \fBlogs.keep_logs\fR logs.
-An emptied day folder goes unless it is today, or a job in the queue was submitted that day or logs into it.
-.B cat
-prints plain logs and extracts packed ones with
-.BR unsquashfs .
+Outside a Slurm job it submits a job named \f[B]pack.name\f[R] with
+\f[B]\-\-dependency=singleton\f[R] that runs \f[B]pack logs\f[R] with
+the period and the job ids of its input, so that one packer at a time
+writes the images and none runs on a login node; inside the job it holds
+a lock in \f[B]logs.dir\f[R] while it appends to a copy of each image,
+which then takes the image\(aqs place, and then deletes the oldest whole
+images beyond \f[B]logs.keep_months\f[R] months or
+\f[B]logs.keep_logs\f[R] logs.
+An emptied day folder goes unless it is today, or a job in the queue was
+submitted that day or logs into it.
+\f[B]cat\f[R] prints plain logs and extracts packed ones with
+\f[B]unsquashfs\f[R].
 .SH COMMANDS
-.SS "Job Commands"
+.SS Job Commands
+.PD 0
 .TP
-.B slurmctl submit\fR [OPTION...] SCRIPT [ARG...]
-Submit SCRIPT with sbatch, its commit in the job's comment
+\f[B]slurmctl submit\f[R] [\f[I]OPTION...\f[R]] \f[I]SCRIPT\f[R] [\f[I]ARG...\f[R]]
+Submit SCRIPT with sbatch, its commit in the job\(aqs comment
 .TP
-.B slurmctl submit\fR [OPTION...] \-\- CMD [ARG...]
+\f[B]slurmctl submit\f[R] [\f[I]OPTION...\f[R]] \-\- \f[I]CMD\f[R] [\f[I]ARG...\f[R]]
 Submit CMD as the whole job
 .TP
-.B slurmctl submit\fR [OPTION...] < LINES
+\f[B]slurmctl submit\f[R] [\f[I]OPTION...\f[R]] < \f[I]LINES\f[R]
 Submit the command lines on stdin, several as one array
 .TP
-.B slurmctl cancel\fR [\-n] [ID...]
+\f[B]slurmctl cancel\f[R] [\f[B]\-n\f[R]] [\f[I]ID...\f[R]]
 Cancel jobs or array tasks
 .TP
-.B slurmctl resubmit\fR [\-n] [ID...]
+\f[B]slurmctl resubmit\f[R] [\f[B]\-n\f[R]] [\f[I]ID...\f[R]]
 Submit the failed tasks of jobs again
 .TP
-.B slurmctl update\fR [\-n] [ID... KEY=VALUE...]
+\f[B]slurmctl update\f[R] [\f[B]\-n\f[R]] [\f[I]ID...\f[R] \f[I]KEY\f[R]=\f[I]VALUE...\f[R]]
 Change settings of queued or running jobs
-.SS "Job List Commands"
+.PD
+.SS Job List Commands
+.PD 0
 .TP
-.B slurmctl list jobs\fR [\-\-all] [\-\-state STATE] [\-\-since DATE] [ID...]
+\f[B]slurmctl list jobs\f[R] [\f[B]\-\-all\f[R]] [\f[B]\-\-state\f[R] \f[I]STATE\f[R]] [\f[B]\-\-since\f[R] \f[I]DATE\f[R]] [\f[I]ID...\f[R]]
 Jobs with state, tasks, time, place, commit, command and comment
 .TP
-.B slurmctl list tasks\fR [\-\-state STATE] [ID...]
+\f[B]slurmctl list tasks\f[R] [\f[B]\-\-state\f[R] \f[I]STATE\f[R]] [\f[I]ID...\f[R]]
 The array tasks of jobs
 .TP
-.B slurmctl list settings\fR [ID...]
+\f[B]slurmctl list settings\f[R] [\f[I]ID...\f[R]]
 Every setting scontrol shows for jobs
 .TP
-.B slurmctl list usage\fR [\-\-gpu] [ID...]
+\f[B]slurmctl list usage\f[R] [\f[B]\-\-gpu\f[R]] [\f[I]ID...\f[R]]
 CPU, memory, disk, network and GPU use of jobs, with flags
-.SS "Cluster Commands"
+.PD
+.SS Cluster Commands
+.PD 0
 .TP
-.B slurmctl list nodes\fR [\-\-partition PART] [\-\-state NODESTATE] [NODE...]
+\f[B]slurmctl list nodes\f[R] [\f[B]\-\-partition\f[R] \f[I]PART\f[R]] [\f[B]\-\-state\f[R] \f[I]NODESTATE\f[R]] [\f[I]NODE...\f[R]]
 Nodes with state, partition, free CPUs, GPUs and memory
 .TP
-.B slurmctl list partitions\fR 
+\f[B]slurmctl list partitions\f[R]
 Partitions with state, time limit and nodes
 .TP
-.B slurmctl list qos\fR 
+\f[B]slurmctl list qos\f[R]
 QOS the user may submit with
 .TP
-.B slurmctl list accounts\fR 
+\f[B]slurmctl list accounts\f[R]
 Accounts the user may charge
 .TP
-.B slurmctl list allocation\fR [\-\-users] [ACCOUNT...]
+\f[B]slurmctl list allocation\f[R] [\f[B]\-\-users\f[R]] [\f[I]ACCOUNT...\f[R]]
 Limits of accounts and quotas, and what is in use
-.SS "Log Commands"
+.PD
+.SS Log Commands
+.PD 0
 .TP
-.B slurmctl list logs\fR [\-\-all] [\-\-since DATE] [\-\-plain] [ID...]
+\f[B]slurmctl list logs\f[R] [\f[B]\-\-all\f[R]] [\f[B]\-\-since\f[R] \f[I]DATE\f[R]] [\f[B]\-\-plain\f[R]] [\f[I]ID...\f[R]]
 The out and err files of jobs, plain or packed
 .TP
-.B slurmctl cat\fR [\-f] ID...
+\f[B]slurmctl cat\f[R] [\f[B]\-f\f[R]] \f[I]ID...\f[R]
 Print the logs of jobs, tasks or streams
 .TP
-.B slurmctl pack logs\fR [\-n] [\-\-period PERIOD] [ID...]
+\f[B]slurmctl pack logs\f[R] [\f[B]\-n\f[R]] [\f[B]\-\-period\f[R] \f[I]PERIOD\f[R]] [\f[I]ID...\f[R]]
 Fold the logs of ended jobs into an image per week or month
-.SS "Setting Commands"
-.TP
-.B slurmctl list config\fR 
+.PD
+.SS Setting Commands
+.PD 0
+.TP 22n
+\f[B]slurmctl list config\f[R]
 Every setting with its origin
+.PD
 .SH OPTIONS
-.TP
-\fB\-h\fR, \fB\-\-help\fR
+.PD 0
+.TP 18n
+\f[B]\-h\f[R], \f[B]\-\-help\f[R]
 Show this help
-.TP
-\fB\-V\fR, \fB\-\-version\fR
+.TP 18n
+\f[B]\-V\f[R], \f[B]\-\-version\f[R]
 Show the version
-.TP
-\fB\-n\fR, \fB\-\-dry\-run\fR
+.TP 18n
+\f[B]\-n\f[R], \f[B]\-\-dry\-run\f[R]
 Print what a write would do; write nothing
-.TP
-\fB\-C\fR \fIDIR\fR
+.TP 18n
+\f[B]\-C\f[R] \f[I]DIR\f[R]
 Run in DIR
-.TP
-\fB\-\-all\fR
+.TP 18n
+\f[B]\-\-all\f[R]
 Jobs of every project, not only this one
-.TP
-\fB\-\-state\fR \fISTATE\fR
+.TP 18n
+\f[B]\-\-state\f[R] \f[I]STATE\f[R]
 Only records in STATE; several are comma\-separated
-.TP
-\fB\-\-since\fR \fIDATE\fR
+.TP 18n
+\f[B]\-\-since\f[R] \f[I]DATE\f[R]
 Only jobs submitted at or after DATE
-.TP
-\fB\-\-gpu\fR
+.TP 18n
+\f[B]\-\-gpu\f[R]
 Also sample the GPUs of running jobs with nvidia\-smi
-.TP
-\fB\-\-partition\fR \fIPART\fR
+.TP 18n
+\f[B]\-\-partition\f[R] \f[I]PART\f[R]
 Only nodes of PART
-.TP
-\fB\-\-users\fR
-Also each user's use of the accounts
-.TP
-\fB\-\-plain\fR
+.TP 18n
+\f[B]\-\-users\f[R]
+Also each user\(aqs use of the accounts
+.TP 18n
+\f[B]\-\-plain\f[R]
 Only logs not packed yet
-.TP
-\fB\-\-period\fR \fIPERIOD\fR
+.TP 18n
+\f[B]\-\-period\f[R] \f[I]PERIOD\f[R]
 week or month, the span of an image; else pack.period
-.TP
-\fB\-f\fR, \fB\-\-follow\fR
+.TP 18n
+\f[B]\-f\f[R], \f[B]\-\-follow\f[R]
 Follow the log of a running job
+.PD
 .SH RECORDS
-.TP
-.B list jobs
-id, state, tasks (completed/running/pending/failed/total of an array, \fB\-\fR for a single job), name,
-partition, submitted, start, elapsed time, nodes, pending reason, commit (ten characters of the \fBcommit\fR
-item of the comment), command (the submit line accounting keeps, else the command \fBsqueue\fR holds), comment
-(as Slurm holds it).
-The start is the time a job started, or for a pending job the time \fBsqueue\fR expects it to start, the
-earliest of its tasks; \fB\-\fR when unknown.
-An array job is running while a task runs, pending while one waits, and else failed when one failed.
-Without ids, the jobs of the project that the queue holds or that accounting holds since \fB\-\-since\fR or
-\fBjobs.since\fR; with \fB\-\-all\fR, those of every project.
-.TP
-.B list tasks
-id (\fIJOB\fR_\fITASK\fR, or \fIJOB\fR for a single job), state, start, elapsed time, nodes, pending reason, exit
-code, end (\- until the task ends); start and end to the minute.
-.TP
-.B list settings
-id, key, value: every \fIKEY\fR=\fIVALUE\fR of \fBscontrol show job\fR.
-.B update
-takes \fIID\fR... \fIKEY\fR=\fIVALUE\fR... as arguments, or reads these records; a key matches
-\fBupdate.keys\fR case aside, a key outside it is an error, except in records a key that \fBlist settings\fR
-shows, which it skips; it leaves out values that mean what the job has (a time limit in minutes or as
-\fBscontrol\fR shows it, memory with or without a unit), and prints the records it changed.
-When \fBscontrol update\fR fails, it reads the job again and prints the settings that took effect; it fails when
-one did not.
-.TP
-.B list usage
-id (\fIJOB\fR or \fIJOB\fR_\fITASK\fR), state, elapsed time, CPUs, CPU use (the share of the CPUs' time the job
-used), requested memory, peak memory, average memory, disk read, disk written, network, GPUs, GPU use (a share),
-GPU memory, flags; sizes in bytes, \fB\-\fR where nothing is known.
-Without ids, the jobs of the project that accounting holds since \fBjobs.since\fR.
-Running jobs are read with \fBsstat\fR, ended ones with \fBsacct\fR, all steps summed.
-Memory is the largest of a job's steps as Slurm reports it, the average across its tasks; disk is the
-\fBfs/disk\fR TRES and network the \fBic/ofed\fR TRES, where the cluster accounts them.
-GPU use comes from the job's GPU samples, from the \fBgres/gpuutil\fR and \fBgres/gpumem\fR TRES where
-they are accounted, or with \fB\-\-gpu\fR from one sample of
-\fBsrun \-\-overlap \-\-jobid\fR \fIID\fR \fBnvidia\-smi\fR on each node of a running job.
-The flags are \fBcpu\-low\fR, \fBmem\-low\fR and \fBgpu\-low\fR below \fBusage.cpu_low\fR, \fBusage.mem_low\fR
-(of the requested memory) and \fBusage.gpu_low\fR, and \fBmem\-spike\fR and \fBgpu\-spike\fR when the peak
-exceeds \fBusage.spike\fR times the average; a job that has run less than \fBusage.min_elapsed\fR seconds gets
-none.
-Slurm keeps no count of the files a job creates; the quota of the filesystem is in
-.BR "list allocation" .
-.TP
-.B list nodes
-node, partitions (comma-separated), state as \fBsinfo\fR prints it (idle, mixed, allocated, drained, draining,
-down, reserved and the others, with their suffixes), free CPUs, CPUs, free GPUs, GPUs, free memory, memory
-(megabytes), reason.
-Free resources of a node outside \fBnodes.free_states\fR are 0.
-\fB\-\-state\fR keeps the nodes whose state starts with one of its names, so \fBdrain\fR keeps drained and
-draining nodes.
-.TP
-.B list partitions
-partition, availability, time limit, nodes allocated/idle/other/total, CPUs allocated/idle/other/total.
-.TP
-.B list qos
-QOS, priority, MaxWall, MaxTRESPU, MaxTRESPA, MaxJobsPU, MaxSubmitPU, GrpTRES, for each QOS of the user's
-associations.
-.TP
-.B list accounts
-account, cluster, for each of the user's associations.
-.TP
-.B list allocation
-id, limit, TRES, in use, granted (\fB\-\fR when there is no limit), free (granted less in use), for each
-\fBGrp\fR and \fBMax\fR limit as \fBscontrol show assoc_mgr\fR reports it, of the TRES in \fBallocation.tres\fR
-and of jobs and wall time.
-The ids are the account (the user's accounts, or \fIACCOUNT\fR...), \fIACCOUNT\fR/\fIUSER\fR for the user's
-association, \fBqos:\fR\fIQOS\fR for the limits of a QOS of these associations, and
-\fBqos:\fR\fIQOS\fR/\fIACCOUNT\fR and \fBqos:\fR\fIQOS\fR/\fIUSER\fR for its limits per account and per user.
-The use of \fBGrpTRESMins\fR is the TRES-minutes used since the last reset of the account's usage.
-With \fB\-\-users\fR, the associations and QOS limits of every user of the accounts.
-For each filesystem of \fBallocation.quota\fR, the id \fIFILESYSTEM\fR:\fIGROUP\fR has the bytes and files of the
-user's group as \fBlfs quota\fR reports them, with the soft limit as \fBquota\fR and the hard one as \fBlimit\fR.
-For each account, partition and QOS the user may submit to, as the partition's AllowAccounts, DenyAccounts,
-AllowQos, DenyQos and AllowGroups permit, the id \fIACCOUNT\fR/\fIPARTITION\fR/\fIQOS\fR has the limit
-\fBsubmit\fR of TRES \fBjobs\fR: the jobs in use, granted and free under the tightest of GrpSubmitJobs and
-MaxSubmitJobs of the account and the user's association and GrpSubmitJobs, MaxSubmitJobsPA and MaxSubmitJobsPU of
-the QOS and the partition's QOS, counted as Slurm counts them, each array task as a job.
-The id \fICLUSTER\fR has the limit \fBMaxArraySize\fR, one more than the largest array index the cluster takes.
-.TP
-.B list logs
-id (\fIJOB\fR.out, \fIJOB\fR_\fITASK\fR.err: the task and the stream), plain or packed, size, modified, path
-(for a packed log \fIIMAGE\fR:\fIENTRY\fR); a file the out and err share once, as the out.
-Without ids, the logs of the started tasks of the jobs \fBlist jobs\fR selects by \fB\-\-all\fR and
-\fB\-\-since\fR.
-.B cat
-\fIID\fR also prints a file of the day folders or images named for \fIID\fR, such as \fI<job>.gpu.tsv\fR.
-.TP
-.B list config
+.PD 0
+.TP 17n
+\f[B]list jobs\f[R]
+id, state, tasks (completed/running/pending/failed/total of an array,
+\f[B]\-\f[R] for a single job), name, partition, submitted, start,
+elapsed time, nodes, pending reason, commit (ten characters of the
+\f[B]commit\f[R] item of the comment), command (the submit line
+accounting keeps, else the command \f[B]squeue\f[R] holds), comment (as
+Slurm holds it).
+The start is the time a job started, or for a pending job the time
+\f[B]squeue\f[R] expects it to start, the earliest of its tasks;
+\f[B]\-\f[R] when unknown.
+An array job is running while a task runs, pending while one waits, and
+else failed when one failed.
+Without ids, the jobs of the project that the queue holds or that
+accounting holds since \f[B]\-\-since\f[R] or \f[B]jobs.since\f[R]; with
+\f[B]\-\-all\f[R], those of every project.
+.TP 17n
+\f[B]list tasks\f[R]
+id (\f[I]JOB\f[R]_\f[I]TASK\f[R], or \f[I]JOB\f[R] for a single job),
+state, start, elapsed time, nodes, pending reason, exit code, end (\-
+until the task ends); start and end to the minute.
+.TP 17n
+\f[B]list settings\f[R]
+id, key, value: every \f[I]KEY\f[R]=\f[I]VALUE\f[R] of \f[B]scontrol
+show job\f[R].
+\f[B]update\f[R] takes \f[I]ID\f[R]...
+\f[I]KEY\f[R]=\f[I]VALUE\f[R]...
+as arguments, or reads these records; a key matches
+\f[B]update.keys\f[R] case aside, a key outside it is an error, except
+in records a key that \f[B]list settings\f[R] shows, which it skips; it
+leaves out values that mean what the job has (a time limit in minutes or
+as \f[B]scontrol\f[R] shows it, memory with or without a unit), and
+prints the records it changed.
+When \f[B]scontrol update\f[R] fails, it reads the job again and prints
+the settings that took effect; it fails when one did not.
+.TP 17n
+\f[B]list usage\f[R]
+id (\f[I]JOB\f[R] or \f[I]JOB\f[R]_\f[I]TASK\f[R]), state, elapsed time,
+CPUs, CPU use (the share of the CPUs\(aq time the job used), requested
+memory, peak memory, average memory, disk read, disk written, network,
+GPUs, GPU use (a share), GPU memory, flags; sizes in bytes, \f[B]\-\f[R]
+where nothing is known.
+Without ids, the jobs of the project that accounting holds since
+\f[B]jobs.since\f[R].
+Running jobs are read with \f[B]sstat\f[R], ended ones with
+\f[B]sacct\f[R], all steps summed.
+Memory is the largest of a job\(aqs steps as Slurm reports it, the
+average across its tasks; disk is the \f[B]fs/disk\f[R] TRES and network
+the \f[B]ic/ofed\f[R] TRES, where the cluster accounts them.
+GPU use comes from the job\(aqs GPU samples, from the
+\f[B]gres/gpuutil\f[R] and \f[B]gres/gpumem\f[R] TRES where they are
+accounted, or with \f[B]\-\-gpu\f[R] from one sample of \f[B]srun
+\-\-overlap \-\-jobid\f[R] \f[I]ID\f[R] \f[B]nvidia\-smi\f[R] on each
+node of a running job.
+The flags are \f[B]cpu\-low\f[R], \f[B]mem\-low\f[R] and
+\f[B]gpu\-low\f[R] below \f[B]usage.cpu_low\f[R],
+\f[B]usage.mem_low\f[R] (of the requested memory) and
+\f[B]usage.gpu_low\f[R], and \f[B]mem\-spike\f[R] and
+\f[B]gpu\-spike\f[R] when the peak exceeds \f[B]usage.spike\f[R] times
+the average; a job that has run less than \f[B]usage.min_elapsed\f[R]
+seconds gets none.
+Slurm keeps no count of the files a job creates; the quota of the
+filesystem is in \f[B]list allocation\f[R].
+.TP 17n
+\f[B]list nodes\f[R]
+node, partitions (comma\-separated), state as \f[B]sinfo\f[R] prints it
+(idle, mixed, allocated, drained, draining, down, reserved and the
+others, with their suffixes), free CPUs, CPUs, free GPUs, GPUs, free
+memory, memory (megabytes), reason.
+Free resources of a node outside \f[B]nodes.free_states\f[R] are 0.
+\f[B]\-\-state\f[R] keeps the nodes whose state starts with one of its
+names, so \f[B]drain\f[R] keeps drained and draining nodes.
+.TP 17n
+\f[B]list partitions\f[R]
+partition, availability, time limit, nodes allocated/idle/other/total,
+CPUs allocated/idle/other/total.
+.TP 17n
+\f[B]list qos\f[R]
+QOS, priority, MaxWall, MaxTRESPU, MaxTRESPA, MaxJobsPU, MaxSubmitPU,
+GrpTRES, for each QOS of the user\(aqs associations.
+.TP 17n
+\f[B]list accounts\f[R]
+account, cluster, for each of the user\(aqs associations.
+.TP 17n
+\f[B]list allocation\f[R]
+id, limit, TRES, in use, granted (\f[B]\-\f[R] when there is no limit),
+free (granted less in use), for each \f[B]Grp\f[R] and \f[B]Max\f[R]
+limit as \f[B]scontrol show assoc_mgr\f[R] reports it, of the TRES in
+\f[B]allocation.tres\f[R] and of jobs and wall time.
+The ids are the account (the user\(aqs accounts, or
+\f[I]ACCOUNT\f[R]...), \f[I]ACCOUNT\f[R]/*USER* for the user\(aqs
+association, \f[B]qos:\f[R]\f[I]QOS\f[R] for the limits of a QOS of
+these associations, and \f[B]qos:\f[R]\f[I]QOS\f[R]/*ACCOUNT* and
+\f[B]qos:\f[R]\f[I]QOS\f[R]/*USER* for its limits per account and per
+user.
+The use of \f[B]GrpTRESMins\f[R] is the TRES\-minutes used since the
+last reset of the account\(aqs usage.
+With \f[B]\-\-users\f[R], the associations and QOS limits of every user
+of the accounts.
+For each filesystem of \f[B]allocation.quota\f[R], the id
+\f[I]FILESYSTEM\f[R]:*GROUP* has the bytes and files of the user\(aqs
+group as \f[B]lfs quota\f[R] reports them, with the soft limit as
+\f[B]quota\f[R] and the hard one as \f[B]limit\f[R].
+For each account, partition and QOS the user may submit to, as the
+partition\(aqs AllowAccounts, DenyAccounts, AllowQos, DenyQos and
+AllowGroups permit, the id \f[I]ACCOUNT\f[R]/*PARTITION*/*QOS* has the
+limit \f[B]submit\f[R] of TRES \f[B]jobs\f[R]: the jobs in use, granted
+and free under the tightest of GrpSubmitJobs and MaxSubmitJobs of the
+account and the user\(aqs association and GrpSubmitJobs, MaxSubmitJobsPA
+and MaxSubmitJobsPU of the QOS and the partition\(aqs QOS, counted as
+Slurm counts them, each array task as a job.
+The id \f[I]CLUSTER\f[R] has the limit \f[B]MaxArraySize\f[R], one more
+than the largest array index the cluster takes.
+.TP 17n
+\f[B]list logs\f[R]
+id (\f[I]JOB\f[R].out, \f[I]JOB\f[R]_\f[I]TASK\f[R].err: the task and
+the stream), plain or packed, size, modified, path (for a packed log
+\f[I]IMAGE\f[R]:*ENTRY*); a file the out and err share once, as the out.
+Without ids, the logs of the started tasks of the jobs \f[B]list
+jobs\f[R] selects by \f[B]\-\-all\f[R] and \f[B]\-\-since\f[R].
+\f[B]cat\f[R] \f[I]ID\f[R] also prints a file of the day folders or
+images named for \f[I]ID\f[R], such as \f[I]<job>.gpu.tsv\f[R].
+.TP 17n
+\f[B]list config\f[R]
 key, value, origin.
+.PD
 .SH SETTINGS
+.PD 0
 .TP
-.B jobs.since
-How far back the lists of jobs, tasks, usage and logs look without \-\-since or ids, as date(1) reads it.
-Default: "14 days ago".
+\f[B]jobs.since\f[R]
+How far back the lists of jobs, tasks, usage and logs look without
+\-\-since or ids, as date(1) reads it.
+Default: \f[CR]\(dq14 days ago\(dq\f[R].
 .TP
-.B jobs.active
+\f[B]jobs.active\f[R]
 State groups that \-\-state takes besides the Slurm state names.
-Default: "PENDING,RUNNING,CONFIGURING,COMPLETING,SUSPENDED,REQUEUED,RESIZING".
+Default:
+\f[CR]\(dqPENDING,RUNNING,CONFIGURING,COMPLETING,SUSPENDED,REQUEUED,RESIZING\(dq\f[R].
 .TP
-.B jobs.failed
-Default: "FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE".
+\f[B]jobs.failed\f[R]
+Default:
+\f[CR]\(dqFAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE\(dq\f[R].
 .TP
-.B jobs.ended
-Default: "COMPLETED,CANCELLED,FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE,PREEMPTED,REVOKED".
+\f[B]jobs.ended\f[R]
+Default:
+\f[CR]\(dqCOMPLETED,CANCELLED,FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE,PREEMPTED,REVOKED\(dq\f[R].
 .TP
-.B jobs.resubmit
-The tasks resubmit sends again when given a job id: a state group or state names.
-Default: "failed".
+\f[B]jobs.resubmit\f[R]
+The tasks resubmit sends again when given a job id: a state group or
+state names.
+Default: \f[CR]\(dqfailed\(dq\f[R].
 .TP
-.B logs.dir
-Folder of the day folders submit sends logs to and of the images of pack logs; relative paths start in the state folder.
-Default: "logs".
+\f[B]logs.dir\f[R]
+Folder of the day folders submit sends logs to and of the images of pack
+logs; relative paths start in the state folder.
+Default: \f[CR]\(dqlogs\(dq\f[R].
 .TP
-.B logs.keep_months
+\f[B]logs.keep_months\f[R]
 Months of images to keep; packing deletes older images whole.
-Default: 12.
+Default: \f[CR]12\f[R].
 .TP
-.B logs.keep_logs
-Logs to keep across all images; packing deletes the oldest images whole above it.
-Default: 200000.
+\f[B]logs.keep_logs\f[R]
+Logs to keep across all images; packing deletes the oldest images whole
+above it.
+Default: \f[CR]200000\f[R].
 .TP
-.B logs.gpu_seconds
-Seconds between the GPU samples that a submit \-\- CMD job appends to <job>.gpu.tsv beside its logs, each task of an array to <job>_<task>.gpu.tsv.
-Default: "".
+\f[B]logs.gpu_seconds\f[R]
+Seconds between the GPU samples that a submit \-\- CMD job appends to
+<job>.gpu.tsv beside its logs, each task of an array to
+<job>_<task>.gpu.tsv.
+Default: \f[CR]\(dq\(dq\f[R].
 .TP
-.B pack.period
-The span of an image of pack logs, week or month; \-\-period overrides it.
-Default: "month".
+\f[B]pack.period\f[R]
+The span of an image of pack logs, week or month; \-\-period overrides
+it.
+Default: \f[CR]\(dqmonth\(dq\f[R].
 .TP
-.B pack.name
-The packer job: its name, partition (empty: the cluster's default), time limit, memory and mksquashfs options.
-Default: "slurmctl\-pack".
+\f[B]pack.name\f[R]
+The packer job: its name, partition (empty: the cluster\(aqs default),
+time limit, memory and mksquashfs options.
+Default: \f[CR]\(dqslurmctl\-pack\(dq\f[R].
 .TP
-.B pack.partition
-Default: "".
+\f[B]pack.partition\f[R]
+Default: \f[CR]\(dq\(dq\f[R].
 .TP
-.B pack.time
-Default: "01:00:00".
+\f[B]pack.time\f[R]
+Default: \f[CR]\(dq01:00:00\(dq\f[R].
 .TP
-.B pack.mem
-Default: "2G".
+\f[B]pack.mem\f[R]
+Default: \f[CR]\(dq2G\(dq\f[R].
 .TP
-.B pack.options
-Default: "\-no\-progress".
+\f[B]pack.options\f[R]
+Default: \f[CR]\(dq\-no\-progress\(dq\f[R].
 .TP
-.B usage.cpu_low
-Flags of list usage: a share of the allocation below which use is low, a ratio of peak to average above which use is spiky, and the seconds a job must have run before it gets a flag.
-Default: 0.5.
+\f[B]usage.cpu_low\f[R]
+Flags of list usage: a share of the allocation below which use is low, a
+ratio of peak to average above which use is spiky, and the seconds a job
+must have run before it gets a flag.
+Default: \f[CR]0.5\f[R].
 .TP
-.B usage.mem_low
-Default: 0.25.
+\f[B]usage.mem_low\f[R]
+Default: \f[CR]0.25\f[R].
 .TP
-.B usage.gpu_low
-Default: 0.3.
+\f[B]usage.gpu_low\f[R]
+Default: \f[CR]0.3\f[R].
 .TP
-.B usage.spike
-Default: 4.
+\f[B]usage.spike\f[R]
+Default: \f[CR]4\f[R].
 .TP
-.B usage.min_elapsed
-Default: 600.
+\f[B]usage.min_elapsed\f[R]
+Default: \f[CR]600\f[R].
 .TP
-.B nodes.free_states
-States in which a node takes new jobs; the free CPUs, GPUs and memory of a node in any other state are 0.
-Default: "idle,mixed,completing,planned".
+\f[B]nodes.free_states\f[R]
+States in which a node takes new jobs; the free CPUs, GPUs and memory of
+a node in any other state are 0.
+Default: \f[CR]\(dqidle,mixed,completing,planned\(dq\f[R].
 .TP
-.B nodes.states
-The node states that \-\-state of list nodes takes, each also by the start of its name.
-Default: "allocated,blocked,completing,down,drained,draining,fail,failing,future,idle,inval,maint,mixed,perfctrs,planned,power_down,powered_down,powering_down,powering_up,reboot_issued,reboot_requested,reserved,unknown".
+\f[B]nodes.states\f[R]
+The node states that \-\-state of list nodes takes, each also by the
+start of its name.
+Default:
+\f[CR]\(dqallocated,blocked,completing,down,drained,draining,fail,failing,future,idle,inval,maint,mixed,perfctrs,planned,power_down,powered_down,powering_down,powering_up,reboot_issued,reboot_requested,reserved,unknown\(dq\f[R].
 .TP
-.B allocation.tres
-The TRES that list allocation reports, and the filesystems whose lfs quota it reports (empty: none).
-Default: "cpu,gres/gpu,mem".
+\f[B]allocation.tres\f[R]
+The TRES that list allocation reports, and the filesystems whose lfs
+quota it reports (empty: none).
+Default: \f[CR]\(dqcpu,gres/gpu,mem\(dq\f[R].
 .TP
-.B allocation.quota
-Default: "".
+\f[B]allocation.quota\f[R]
+Default: \f[CR]\(dq\(dq\f[R].
 .TP
-.B update.keys
-The keys update changes. Any other key is an error, but in records on stdin a key that list settings shows passes.
-Default: "Account,ArrayTaskThrottle,Comment,Deadline,Dependency,ExcNodeList,Features,Gres,JobName,MailType,MailUser,MinMemoryCPU,MinMemoryNode,Nice,NumCPUs,NumNodes,NumTasks,Partition,Priority,QOS,ReqNodeList,Requeue,ReservationName,StartTime,TimeLimit,TimeMin,WorkDir".
+\f[B]update.keys\f[R]
+The keys update changes.
+Any other key is an error, but in records on stdin a key that list
+settings shows passes.
+Default:
+\f[CR]\(dqAccount,ArrayTaskThrottle,Comment,Deadline,Dependency,ExcNodeList,Features,Gres,JobName,MailType,MailUser,MinMemoryCPU,MinMemoryNode,Nice,NumCPUs,NumNodes,NumTasks,Partition,Priority,QOS,ReqNodeList,Requeue,ReservationName,StartTime,TimeLimit,TimeMin,WorkDir\(dq\f[R].
 .TP
-.B submit.values.partition
-The list command whose first column completes the value of each option of submit.
-Default: "partitions".
+\f[B]submit.values.partition\f[R]
+The list command whose first column completes the value of each option
+of submit.
+Default: \f[CR]\(dqpartitions\(dq\f[R].
 .TP
-.B submit.values.qos
-Default: "qos".
+\f[B]submit.values.qos\f[R]
+Default: \f[CR]\(dqqos\(dq\f[R].
 .TP
-.B submit.values.account
-Default: "accounts".
+\f[B]submit.values.account\f[R]
+Default: \f[CR]\(dqaccounts\(dq\f[R].
 .TP
-.B submit.values.nodelist
-Default: "nodes".
+\f[B]submit.values.nodelist\f[R]
+Default: \f[CR]\(dqnodes\(dq\f[R].
 .TP
-.B submit.values.exclude
-Default: "nodes".
+\f[B]submit.values.exclude\f[R]
+Default: \f[CR]\(dqnodes\(dq\f[R].
 .TP
-.B update.values.Partition
-The list command whose first column completes the value of each key of update.
-Default: "partitions".
+\f[B]update.values.Partition\f[R]
+The list command whose first column completes the value of each key of
+update.
+Default: \f[CR]\(dqpartitions\(dq\f[R].
 .TP
-.B update.values.QOS
-Default: "qos".
+\f[B]update.values.QOS\f[R]
+Default: \f[CR]\(dqqos\(dq\f[R].
 .TP
-.B update.values.Account
-Default: "accounts".
+\f[B]update.values.Account\f[R]
+Default: \f[CR]\(dqaccounts\(dq\f[R].
 .TP
-.B update.values.ExcNodeList
-Default: "nodes".
+\f[B]update.values.ExcNodeList\f[R]
+Default: \f[CR]\(dqnodes\(dq\f[R].
 .TP
-.B update.values.ReqNodeList
-Default: "nodes".
+\f[B]update.values.ReqNodeList\f[R]
+Default: \f[CR]\(dqnodes\(dq\f[R].
+.PD
 .SH EXIT STATUS
-.TP
-.B 0
+.PD 0
+.TP 3n
+\f[B]0\f[R]
 Success, also when there was nothing to do.
-.TP
-.B 1
-A Slurm command failed, an id, name or file matched nothing, or a write did not take effect for every input.
-.TP
-.B 2
-A usage error: an unknown command, kind, option, setting or key, a value that does not exist, or a missing
-value.
+.TP 3n
+\f[B]1\f[R]
+A Slurm command failed, an id, name or file matched nothing, or a write
+did not take effect for every input.
+.TP 3n
+\f[B]2\f[R]
+A usage error: an unknown command, kind, option, setting or key, a value
+that does not exist, or a missing value.
+.PD
 .SH ENVIRONMENT
+.PD 0
 .TP
-.B SLURMCTL_CONFIG_DIR\fR, \fBSLURMCTL_DATA_DIR\fR, \fBSLURMCTL_STATE_DIR\fR, \fBSLURMCTL_CACHE_DIR
-The folders of the settings for every machine, of this machine's settings, of the logs, and of what completion
-reads; else \fI$XDG_CONFIG_HOME/slurmctl\fR, \fI$XDG_DATA_HOME/slurmctl\fR,
-\fI$XDG_STATE_HOME/slurmctl\fR and \fI$XDG_CACHE_HOME/slurmctl\fR, else the XDG defaults.
+\f[B]SLURMCTL_CONFIG_DIR, SLURMCTL_DATA_DIR, SLURMCTL_STATE_DIR, SLURMCTL_CACHE_DIR\f[R]
+The folders of the settings for every machine, of this machine\(aqs
+settings, of the logs, and of what completion reads; else
+\f[I]$XDG_CONFIG_HOME/slurmctl\f[R], \f[I]$XDG_DATA_HOME/slurmctl\f[R],
+\f[I]$XDG_STATE_HOME/slurmctl\f[R] and
+\f[I]$XDG_CACHE_HOME/slurmctl\f[R], else the XDG defaults.
 .TP
-.B NO_COLOR
+\f[B]NO_COLOR\f[R]
 When set, a terminal gets no colors.
+.PD
 .SH FILES
+.PD 0
 .TP
-.I logs.dir/<YYYY\-MM\-DD>/
+\f[I]logs.dir/<YYYY\-MM\-DD>/\f[R]
 The plain logs of the jobs submitted that day.
 .TP
-.I logs.dir/<YYYY\-MM>.sqfs\fR, \fIlogs.dir/<YYYY>\-W<WW>.sqfs
-The packed files of the day folders of one month or ISO week, each at \fI<YYYY\-MM\-DD>/<name>\fR.
+\f[I]logs.dir/<YYYY\-MM>.sqfs, logs.dir/<YYYY>\-W<WW>.sqfs\f[R]
+The packed files of the day folders of one month or ISO week, each at
+\f[I]<YYYY\-MM\-DD>/<name>\f[R].
 .TP
-.I logs.dir/.lock\fR, \fIlogs.dir/.days.lock
+\f[I]logs.dir/.lock, logs.dir/.days.lock\f[R]
 The locks of the packer and of the day folders.
 .TP
-.I $SLURMCTL_CACHE_DIR/<KIND>.tsv
-The records the last \fBlist\fR \fIKIND\fR printed, and options.tsv, the options of sbatch.
+\f[I]$SLURMCTL_CACHE_DIR/<KIND>.tsv\f[R]
+The records the last \f[B]list\f[R] \f[I]KIND\f[R] printed, and
+options.tsv, the options of sbatch.
+.PD
 .SH EXAMPLES
+.PD 0
 .TP
-.B slurmctl submit \-\-array=0\-9 \-p gpu run.slurm data/a.csv
+\f[B]\f[CB]slurmctl submit \-\-array=0\-9 \-p gpu run.slurm data/a.csv\f[B]\f[R]
 Submit an array job with an argument for the script.
 .TP
-.B slurmctl submit \-\-gres=gpu:1 \-\-time=2:00:00 \-\- python train.py \-\-lr 0.1
+\f[B]\f[CB]slurmctl submit \-\-gres=gpu:1 \-\-time=2:00:00 \-\- python train.py \-\-lr 0.1\f[B]\f[R]
 Submit a command as the whole job.
 .TP
-.B printf '%s\en' 'train \-\-seed 1' 'train \-\-seed 2' | slurmctl submit \-p gpu \-\-time=1:00:00
+\f[B]\f[CB]printf \(aq%s\(rsn\(aq \(aqtrain \-\-seed 1\(aq \(aqtrain \-\-seed 2\(aq | slurmctl submit \-p gpu \-\-time=1:00:00\f[B]\f[R]
 Submit two command lines as one array of two tasks.
 .TP
-.B slurmctl list allocation | awk \-F'\et' '$2 == \(dqsubmit\(dq'
+\f[B]\f[CB]slurmctl list allocation | awk \-F\(aq\(rst\(aq \(aq$2 == \(dqsubmit\(dq\(aq\f[B]\f[R]
 The free job slots of each account, partition and QOS.
 .TP
-.B slurmctl list jobs \-\-state failed | slurmctl resubmit \-n
+\f[B]\f[CB]slurmctl list jobs \-\-state failed | slurmctl resubmit \-n\f[B]\f[R]
 Show what resubmitting the failed jobs of the project would submit.
 .TP
-.B slurmctl list tasks \-\-state pending 1234 | slurmctl cancel
+\f[B]\f[CB]slurmctl list tasks \-\-state pending 1234 | slurmctl cancel\f[B]\f[R]
 Cancel the pending tasks of array job 1234.
 .TP
-.B slurmctl update 1234 ArrayTaskThrottle=4 TimeLimit=12:00:00
+\f[B]\f[CB]slurmctl update 1234 ArrayTaskThrottle=4 TimeLimit=12:00:00\f[B]\f[R]
 Let four tasks run at once and shorten the time limit.
 .TP
-.B slurmctl list usage \-\-gpu 1234
+\f[B]\f[CB]slurmctl list usage \-\-gpu 1234\f[B]\f[R]
 CPU, memory, disk and GPU use of a running job, with its flags.
 .TP
-.B slurmctl list nodes \-\-partition gpu \-\-state idle,mixed
+\f[B]\f[CB]slurmctl list nodes \-\-partition gpu \-\-state idle,mixed\f[B]\f[R]
 The nodes of a partition that take jobs, with their free resources.
 .TP
-.B slurmctl submit \-\-comment=row=r12 \-\- python train.py
+\f[B]\f[CB]slurmctl submit \-\-comment=row=r12 \-\- python train.py\f[B]\f[R]
 Submit a job with a row id beside its commit in its comment.
 .TP
-.B slurmctl list jobs \-\-all | awk \-F'\et' '$13 ~ /(^|,)row=r12(,|$)/'
-The jobs of that row, also those submitted with \fBsbatch \-\-comment=row=r12\fR itself.
+\f[B]\f[CB]slurmctl list jobs \-\-all | awk \-F\(aq\(rst\(aq \(aq$13 \(ti /(\(ha|,)row=r12(,|$)/\(aq\f[B]\f[R]
+The jobs of that row, also those submitted with \f[B]sbatch
+\-\-comment=row=r12\f[R] itself.
 .TP
-.B slurmctl list logs \-\-plain | slurmctl pack logs \-\-period week
+\f[B]\f[CB]slurmctl list logs \-\-plain | slurmctl pack logs \-\-period week\f[B]\f[R]
 Fold the plain logs of ended jobs into the week images, as a job.
 .TP
-.B slurmctl cat 1234_7.err
+\f[B]\f[CB]slurmctl cat 1234_7.err\f[B]\f[R]
 Print the error log of task 7.
+.PD
 .SH SEE ALSO
-.BR sbatch (1),
-.BR scancel (1),
-.BR scontrol (1),
-.BR squeue (1),
-.BR sacct (1),
-.BR sstat (1),
-.BR sinfo (1),
-.BR sshare (1),
-.BR mksquashfs (1),
-.BR unsquashfs (1)
+\f[B]sbatch\f[R](1), \f[B]scancel\f[R](1), \f[B]scontrol\f[R](1),
+\f[B]squeue\f[R](1), \f[B]sacct\f[R](1), \f[B]sstat\f[R](1),
+\f[B]sinfo\f[R](1), \f[B]sshare\f[R](1), \f[B]mksquashfs\f[R](1),
+\f[B]unsquashfs\f[R](1)

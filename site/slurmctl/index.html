@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>slurmctl(1)</title>
+<style>
+:root { --text: #222; --page: #fdfdfd; --dim: #666; --box: #f2f2f2; --rule: #ddd; }
+@media (prefers-color-scheme: dark) {
+  :root { --text: #ddd; --page: #181a1b; --dim: #999; --box: #232527; --rule: #3a3d40; }
+}
+html { background: var(--page); color: var(--text); }
+body { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: break-word; }
+header, footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; color: var(--dim); font-size: .875rem; }
+header { padding-bottom: .5rem; border-bottom: 1px solid var(--rule); }
+footer { margin-top: 3rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+header h1 { margin: 0; font: inherit; }
+h2 { margin: 2rem 0 .5rem; font-size: 1rem; letter-spacing: .05em; }
+h3 { margin: 1.5rem 0 .25rem; font-size: 1rem; }
+p { margin: .5rem 0; }
+dt { margin-top: .75rem; }
+dd { margin: 0 0 0 2rem; }
+dd p { margin: .125rem 0; }
+code, pre { font-family: ui-monospace, monospace; font-size: .875rem; }
+pre { padding: .75rem 1rem; overflow-x: auto; background: var(--box); line-height: 1.4; }
+</style>
+</head>
+<body>
+<header><h1>slurmctl(1)</h1><span>User Commands</span><span>slurmctl(1)</span></header>
+<main>
+<h2 id="name">NAME</h2>
+<p>slurmctl - submit Slurm jobs with their git commit, and list and act
+on jobs, nodes, accounts and logs</p>
+<h2 id="synopsis">SYNOPSIS</h2>
+<p><strong>slurmctl</strong> [<em>OPTION</em>...] <em>COMMAND</em>
+...</p>
+<h2 id="description">DESCRIPTION</h2>
+<p><strong>slurmctl</strong> submits jobs with <strong>sbatch</strong>,
+the git commit, branch and remote of the folder it was submitted from in
+the job's comment, and lists jobs, tasks, nodes, partitions, accounts
+and logs as records that its write commands read back. It keeps no
+record of its own: it reads every job from <strong>squeue</strong>,
+<strong>sacct</strong>, <strong>scontrol</strong> and
+<strong>sstat</strong>, so that a job submitted with
+<strong>sbatch</strong> itself is listed, resubmitted and has its logs
+found like one it submitted.</p>
+<p>A <strong>list</strong> command prints records on standard output,
+one per line, fields separated by tabs, the id first. On a terminal the
+records are aligned under a header and their states are colored; piped,
+they are plain tab-separated lines without a header, and an empty answer
+prints nothing. Backslash, tab, newline, carriage return and other
+control bytes in a field are written as <strong>\\</strong>,
+<strong>\t</strong>, <strong>\n</strong>, <strong>\r</strong> and
+<strong>\x</strong><em>NN</em>. Messages go to standard error.</p>
+<p>A write command (<strong>cancel</strong>, <strong>resubmit</strong>,
+<strong>update</strong>, <strong>pack logs</strong>) acts on the ids
+given as arguments, or, given none, on the first field of each record on
+standard input; with neither it does nothing. It prints the records it
+acted on: <strong>cancel</strong> the ids it passed to
+<strong>scancel</strong>, <strong>resubmit</strong> the new job ids,
+<strong>update</strong> the settings it changed, <strong>pack
+logs</strong> each log and its image. With <strong>-n</strong> it prints
+what it would do and changes nothing.</p>
+<p>Runs at once end as the same runs one after another. A submit holds
+the lock of the day folders from making its folder until its job is
+queued; a run that must wait for another says so on standard error, as
+<strong>slurmctl: waiting for</strong> <em>PATH</em>. options.tsv and
+the images of the logs are replaced whole, so that a reader sees each
+before or after a change, and a log or file that another run moves or
+removes while a command reads is read where it went or left out.</p>
+<p><strong>resubmit</strong> <em>ID</em> submits a job again from its
+working folder with the words of the submit line accounting keeps: its
+options but <strong>--parsable</strong>, <strong>--array</strong>,
+<strong>--chdir</strong> and the logs of a day folder, its comment but
+the items <strong>submit</strong> writes, and its script and arguments
+or its job text; for an array job it sets <strong>--array</strong> to
+the tasks in the states of <strong>jobs.resubmit</strong>, and
+<em>ID</em>_<em>TASK</em> submits that task. Slurm keeps a submit line
+as its words joined by spaces: the job text of <strong>--wrap</strong>,
+of <strong>--</strong> <em>CMD</em> and of lines comes back whole, a
+value before it comes back with its words joined by single spaces, and
+one with a blank before a script does not come back. A job accounting
+lacks cannot be resubmitted. Times in records are <em>YYYY-MM-DD
+HH:MM</em> in local time.</p>
+<p>The project of a command is the git top level of the current folder,
+or the current folder outside a repository; <strong>-C</strong>
+<em>DIR</em> runs the command in <em>DIR</em>. The project of a job is
+the <strong>project</strong> item of its comment, else its working
+folder and the project it is in.</p>
+<p>Each <strong>list</strong> <em>KIND</em> keeps the records it printed
+in the cache folder as <em>KIND</em>.tsv, <strong>list nodes</strong>
+only when it lists every node, and <strong>submit</strong> keeps the
+options of <strong>sbatch --help</strong> there as options.tsv. Tab
+completion reads only these files and runs no Slurm command: it offers
+the ids of the last <strong>list jobs</strong>, the partitions, nodes,
+QOS and accounts of the last lists of those kinds, and nothing that no
+list has printed yet.</p>
+<p>A typo is an error that names the input and the closest valid
+spelling. A setting of the user that the defaults lack, an unknown
+command, kind or option, a value of <strong>--state</strong> or
+<strong>--partition</strong> that does not exist, a partition, QOS,
+account or node in the options of <strong>submit</strong> or a value of
+<strong>update</strong> that the lists of those kinds lack (see
+<strong>submit.values</strong> and <strong>update.values</strong>), and
+a <em>KEY</em> of <strong>update</strong> outside
+<strong>update.keys</strong> exit with status 2 before anything is done.
+The lists are read from the cache; a value the cache lacks runs the list
+once more before it counts as wrong. An id or name argument that matches
+nothing (a job the queue and accounting lack, a node, an account, a log)
+exits with status 1 while the other arguments still act; a filter that
+leaves nothing is an empty answer.</p>
+<h3 id="submitting">Submitting</h3>
+<p><strong>submit</strong> passes every option to
+<strong>sbatch</strong>, before or after <em>SCRIPT</em>, and the words
+after <em>SCRIPT</em> to the script; after <em>SCRIPT</em>,
+<strong>--</strong> ends the options. Given <strong>--</strong> before
+any script, it submits <em>CMD</em> [<em>ARG</em>...] as the whole job,
+each word quoted for <strong>sh</strong>. Given neither, it reads
+command lines for <strong>sh</strong> on standard input: one line is a
+job that runs it, several lines are one array,
+<strong>--array=0-</strong><em>N-1</em>, whose task <em>I</em> runs line
+<em>I</em>+1; the job is named after the first command, and
+<strong>update</strong> <em>ID</em>
+<strong>ArrayTaskThrottle=</strong><em>N</em> limits the tasks that run
+at once. Without a script, <strong>--</strong> or lines it submits
+nothing. Its own options are <strong>--dry-run</strong>, which prints
+the sbatch command and submits nothing, and the global
+<strong>-n</strong> before the command; <strong>-n</strong> after it is
+the sbatch option. The options of sbatch, among them
+<strong>--input</strong> <em>FILE</em> for the job's standard input and
+<strong>--wait</strong>, come from <strong>sbatch --help</strong>.</p>
+<p>Unless the options or the script's <strong>#SBATCH</strong> lines
+name an output or error file, the job writes <em>&lt;job&gt;.out</em>
+and <em>&lt;job&gt;.err</em>, or <em>&lt;job&gt;_&lt;task&gt;.out</em>
+and <em>&lt;job&gt;_&lt;task&gt;.err</em> for an array, into the
+subfolder of <strong>logs.dir</strong> named for the day of submission.
+When <strong>logs.gpu_seconds</strong> is set, a <strong>--</strong> job
+also appends a GPU sample to <em>&lt;job&gt;.gpu.tsv</em> beside them,
+each task of an array to <em>&lt;job&gt;_&lt;task&gt;.gpu.tsv</em>. A
+job named for its command has each blank of the command's name as
+<strong>_</strong>. <strong>submit</strong> prints the job id.</p>
+<h3 id="comment">Comment</h3>
+<p>The comment of a job <strong>submit</strong> sends holds the items
+<strong>commit</strong>, <strong>branch</strong>,
+<strong>remote</strong> (of <strong>origin</strong>) and
+<strong>project</strong> of the folder it was submitted from, those git
+knows, then the items of <strong>--comment</strong> on the command line
+or else in the script's <strong>#SBATCH</strong> lines, such as a row or
+run id; an item of the user replaces the one of <strong>submit</strong>
+with its key. Items are <em>KEY</em>=<em>VALUE</em> or text, separated
+by commas; in an item, a blank, a control byte, a comma and a
+<strong>%</strong> that starts no <strong>%</strong><em>XX</em> are
+written <strong>%</strong><em>XX</em>, the byte in hexadecimal.
+Accounting keeps the comment where <strong>AccountingStoreFlags</strong>
+holds <strong>job_comment</strong>; elsewhere <strong>slurmctl</strong>
+reads it from the <strong>--comment</strong> word of the submit line,
+which accounting always keeps.</p>
+<h3 id="logs">Logs</h3>
+<p><strong>list logs</strong>, <strong>cat</strong> and <strong>pack
+logs</strong> find the out and err of a job where Slurm says they are:
+for a job of the queue, the patterns <strong>squeue</strong> holds; for
+an ended one, those accounting holds from Slurm 23.11 on, else the
+<strong>--output</strong> and <strong>--error</strong> of its submit
+line, then of the <strong>#SBATCH</strong> lines of its script, else
+Slurm's <em>slurm-%j.out</em>, or <em>slurm-%A_%a.out</em> for an array;
+the err is the out when the job names no err. The specifiers
+<strong>%j</strong>, <strong>%A</strong>, <strong>%a</strong>,
+<strong>%b</strong>, <strong>%x</strong>, <strong>%u</strong>,
+<strong>%N</strong> (the first node) and <strong>%%</strong> are filled
+in, and a file name with another one matches what Slurm wrote in its
+place. A pending job has no logs yet.</p>
+<p><strong>pack logs</strong> folds the files of the day folders of
+<strong>logs.dir</strong> named for its jobs, their logs and GPU
+samples, into one squashfs image per month,
+<em>&lt;YYYY-MM&gt;.sqfs</em> in <strong>logs.dir</strong>, or per ISO
+week, <em>&lt;YYYY&gt;-W&lt;WW&gt;.sqfs</em>, with <strong>--period
+week</strong> or <strong>pack.period</strong>: each file into the image
+of its day folder, as <em>DAY</em>/*NAME*, or
+<em>DAY</em>_<em>N</em>/*NAME* for a day folder packed into the image
+once more; then it removes the files it packed. A log outside the day
+folders, such as one in a project folder, stays as it is, and a job
+whose plain logs are all there is left out without an error. A job of
+the queue keeps its files. Outside a Slurm job it submits a job named
+<strong>pack.name</strong> with <strong>--dependency=singleton</strong>
+that runs <strong>pack logs</strong> with the period and the job ids of
+its input, so that one packer at a time writes the images and none runs
+on a login node; inside the job it holds a lock in
+<strong>logs.dir</strong> while it appends to a copy of each image,
+which then takes the image's place, and then deletes the oldest whole
+images beyond <strong>logs.keep_months</strong> months or
+<strong>logs.keep_logs</strong> logs. An emptied day folder goes unless
+it is today, or a job in the queue was submitted that day or logs into
+it. <strong>cat</strong> prints plain logs and extracts packed ones with
+<strong>unsquashfs</strong>.</p>
+<h2 id="commands">COMMANDS</h2>
+<h3 id="job-commands">Job Commands</h3>
+<dl>
+<dt><strong>slurmctl submit</strong> [<em>OPTION...</em>]
+<em>SCRIPT</em> [<em>ARG...</em>]</dt>
+<dd>
+<p>Submit SCRIPT with sbatch, its commit in the job's comment</p>
+</dd>
+<dt><strong>slurmctl submit</strong> [<em>OPTION...</em>] --
+<em>CMD</em> [<em>ARG...</em>]</dt>
+<dd>
+<p>Submit CMD as the whole job</p>
+</dd>
+<dt><strong>slurmctl submit</strong> [<em>OPTION...</em>] &lt;
+<em>LINES</em></dt>
+<dd>
+<p>Submit the command lines on stdin, several as one array</p>
+</dd>
+<dt><strong>slurmctl cancel</strong> [<strong>-n</strong>]
+[<em>ID...</em>]</dt>
+<dd>
+<p>Cancel jobs or array tasks</p>
+</dd>
+<dt><strong>slurmctl resubmit</strong> [<strong>-n</strong>]
+[<em>ID...</em>]</dt>
+<dd>
+<p>Submit the failed tasks of jobs again</p>
+</dd>
+<dt><strong>slurmctl update</strong> [<strong>-n</strong>]
+[<em>ID...</em> <em>KEY</em>=<em>VALUE...</em>]</dt>
+<dd>
+<p>Change settings of queued or running jobs</p>
+</dd>
+</dl>
+<h3 id="job-list-commands">Job List Commands</h3>
+<dl>
+<dt><strong>slurmctl list jobs</strong> [<strong>--all</strong>]
+[<strong>--state</strong> <em>STATE</em>] [<strong>--since</strong>
+<em>DATE</em>] [<em>ID...</em>]</dt>
+<dd>
+<p>Jobs with state, tasks, time, place, commit, command and comment</p>
+</dd>
+<dt><strong>slurmctl list tasks</strong> [<strong>--state</strong>
+<em>STATE</em>] [<em>ID...</em>]</dt>
+<dd>
+<p>The array tasks of jobs</p>
+</dd>
+<dt><strong>slurmctl list settings</strong> [<em>ID...</em>]</dt>
+<dd>
+<p>Every setting scontrol shows for jobs</p>
+</dd>
+<dt><strong>slurmctl list usage</strong> [<strong>--gpu</strong>]
+[<em>ID...</em>]</dt>
+<dd>
+<p>CPU, memory, disk, network and GPU use of jobs, with flags</p>
+</dd>
+</dl>
+<h3 id="cluster-commands">Cluster Commands</h3>
+<dl>
+<dt><strong>slurmctl list nodes</strong> [<strong>--partition</strong>
+<em>PART</em>] [<strong>--state</strong> <em>NODESTATE</em>]
+[<em>NODE...</em>]</dt>
+<dd>
+<p>Nodes with state, partition, free CPUs, GPUs and memory</p>
+</dd>
+<dt><strong>slurmctl list partitions</strong></dt>
+<dd>
+<p>Partitions with state, time limit and nodes</p>
+</dd>
+<dt><strong>slurmctl list qos</strong></dt>
+<dd>
+<p>QOS the user may submit with</p>
+</dd>
+<dt><strong>slurmctl list accounts</strong></dt>
+<dd>
+<p>Accounts the user may charge</p>
+</dd>
+<dt><strong>slurmctl list allocation</strong> [<strong>--users</strong>]
+[<em>ACCOUNT...</em>]</dt>
+<dd>
+<p>Limits of accounts and quotas, and what is in use</p>
+</dd>
+</dl>
+<h3 id="log-commands">Log Commands</h3>
+<dl>
+<dt><strong>slurmctl list logs</strong> [<strong>--all</strong>]
+[<strong>--since</strong> <em>DATE</em>] [<strong>--plain</strong>]
+[<em>ID...</em>]</dt>
+<dd>
+<p>The out and err files of jobs, plain or packed</p>
+</dd>
+<dt><strong>slurmctl cat</strong> [<strong>-f</strong>]
+<em>ID...</em></dt>
+<dd>
+<p>Print the logs of jobs, tasks or streams</p>
+</dd>
+<dt><strong>slurmctl pack logs</strong> [<strong>-n</strong>]
+[<strong>--period</strong> <em>PERIOD</em>] [<em>ID...</em>]</dt>
+<dd>
+<p>Fold the logs of ended jobs into an image per week or month</p>
+</dd>
+</dl>
+<h3 id="setting-commands">Setting Commands</h3>
+<dl>
+<dt><strong>slurmctl list config</strong></dt>
+<dd>
+<p>Every setting with its origin</p>
+</dd>
+</dl>
+<h2 id="options">OPTIONS</h2>
+<dl>
+<dt><strong>-h</strong>, <strong>--help</strong></dt>
+<dd>
+<p>Show this help</p>
+</dd>
+<dt><strong>-V</strong>, <strong>--version</strong></dt>
+<dd>
+<p>Show the version</p>
+</dd>
+<dt><strong>-n</strong>, <strong>--dry-run</strong></dt>
+<dd>
+<p>Print what a write would do; write nothing</p>
+</dd>
+<dt><strong>-C</strong> <em>DIR</em></dt>
+<dd>
+<p>Run in DIR</p>
+</dd>
+<dt><strong>--all</strong></dt>
+<dd>
+<p>Jobs of every project, not only this one</p>
+</dd>
+<dt><strong>--state</strong> <em>STATE</em></dt>
+<dd>
+<p>Only records in STATE; several are comma-separated</p>
+</dd>
+<dt><strong>--since</strong> <em>DATE</em></dt>
+<dd>
+<p>Only jobs submitted at or after DATE</p>
+</dd>
+<dt><strong>--gpu</strong></dt>
+<dd>
+<p>Also sample the GPUs of running jobs with nvidia-smi</p>
+</dd>
+<dt><strong>--partition</strong> <em>PART</em></dt>
+<dd>
+<p>Only nodes of PART</p>
+</dd>
+<dt><strong>--users</strong></dt>
+<dd>
+<p>Also each user's use of the accounts</p>
+</dd>
+<dt><strong>--plain</strong></dt>
+<dd>
+<p>Only logs not packed yet</p>
+</dd>
+<dt><strong>--period</strong> <em>PERIOD</em></dt>
+<dd>
+<p>week or month, the span of an image; else pack.period</p>
+</dd>
+<dt><strong>-f</strong>, <strong>--follow</strong></dt>
+<dd>
+<p>Follow the log of a running job</p>
+</dd>
+</dl>
+<h2 id="records">RECORDS</h2>
+<dl>
+<dt><strong>list jobs</strong></dt>
+<dd>
+<p>id, state, tasks (completed/running/pending/failed/total of an array,
+<strong>-</strong> for a single job), name, partition, submitted, start,
+elapsed time, nodes, pending reason, commit (ten characters of the
+<strong>commit</strong> item of the comment), command (the submit line
+accounting keeps, else the command <strong>squeue</strong> holds),
+comment (as Slurm holds it). The start is the time a job started, or for
+a pending job the time <strong>squeue</strong> expects it to start, the
+earliest of its tasks; <strong>-</strong> when unknown. An array job is
+running while a task runs, pending while one waits, and else failed when
+one failed. Without ids, the jobs of the project that the queue holds or
+that accounting holds since <strong>--since</strong> or
+<strong>jobs.since</strong>; with <strong>--all</strong>, those of every
+project.</p>
+</dd>
+<dt><strong>list tasks</strong></dt>
+<dd>
+<p>id (<em>JOB</em>_<em>TASK</em>, or <em>JOB</em> for a single job),
+state, start, elapsed time, nodes, pending reason, exit code, end (-
+until the task ends); start and end to the minute.</p>
+</dd>
+<dt><strong>list settings</strong></dt>
+<dd>
+<p>id, key, value: every <em>KEY</em>=<em>VALUE</em> of <strong>scontrol
+show job</strong>. <strong>update</strong> takes <em>ID</em>...
+<em>KEY</em>=<em>VALUE</em>... as arguments, or reads these records; a
+key matches <strong>update.keys</strong> case aside, a key outside it is
+an error, except in records a key that <strong>list settings</strong>
+shows, which it skips; it leaves out values that mean what the job has
+(a time limit in minutes or as <strong>scontrol</strong> shows it,
+memory with or without a unit), and prints the records it changed. When
+<strong>scontrol update</strong> fails, it reads the job again and
+prints the settings that took effect; it fails when one did not.</p>
+</dd>
+<dt><strong>list usage</strong></dt>
+<dd>
+<p>id (<em>JOB</em> or <em>JOB</em>_<em>TASK</em>), state, elapsed time,
+CPUs, CPU use (the share of the CPUs' time the job used), requested
+memory, peak memory, average memory, disk read, disk written, network,
+GPUs, GPU use (a share), GPU memory, flags; sizes in bytes,
+<strong>-</strong> where nothing is known. Without ids, the jobs of the
+project that accounting holds since <strong>jobs.since</strong>. Running
+jobs are read with <strong>sstat</strong>, ended ones with
+<strong>sacct</strong>, all steps summed. Memory is the largest of a
+job's steps as Slurm reports it, the average across its tasks; disk is
+the <strong>fs/disk</strong> TRES and network the
+<strong>ic/ofed</strong> TRES, where the cluster accounts them. GPU use
+comes from the job's GPU samples, from the <strong>gres/gpuutil</strong>
+and <strong>gres/gpumem</strong> TRES where they are accounted, or with
+<strong>--gpu</strong> from one sample of <strong>srun --overlap
+--jobid</strong> <em>ID</em> <strong>nvidia-smi</strong> on each node of
+a running job. The flags are <strong>cpu-low</strong>,
+<strong>mem-low</strong> and <strong>gpu-low</strong> below
+<strong>usage.cpu_low</strong>, <strong>usage.mem_low</strong> (of the
+requested memory) and <strong>usage.gpu_low</strong>, and
+<strong>mem-spike</strong> and <strong>gpu-spike</strong> when the peak
+exceeds <strong>usage.spike</strong> times the average; a job that has
+run less than <strong>usage.min_elapsed</strong> seconds gets none.
+Slurm keeps no count of the files a job creates; the quota of the
+filesystem is in <strong>list allocation</strong>.</p>
+</dd>
+<dt><strong>list nodes</strong></dt>
+<dd>
+<p>node, partitions (comma-separated), state as <strong>sinfo</strong>
+prints it (idle, mixed, allocated, drained, draining, down, reserved and
+the others, with their suffixes), free CPUs, CPUs, free GPUs, GPUs, free
+memory, memory (megabytes), reason. Free resources of a node outside
+<strong>nodes.free_states</strong> are 0. <strong>--state</strong> keeps
+the nodes whose state starts with one of its names, so
+<strong>drain</strong> keeps drained and draining nodes.</p>
+</dd>
+<dt><strong>list partitions</strong></dt>
+<dd>
+<p>partition, availability, time limit, nodes
+allocated/idle/other/total, CPUs allocated/idle/other/total.</p>
+</dd>
+<dt><strong>list qos</strong></dt>
+<dd>
+<p>QOS, priority, MaxWall, MaxTRESPU, MaxTRESPA, MaxJobsPU, MaxSubmitPU,
+GrpTRES, for each QOS of the user's associations.</p>
+</dd>
+<dt><strong>list accounts</strong></dt>
+<dd>
+<p>account, cluster, for each of the user's associations.</p>
+</dd>
+<dt><strong>list allocation</strong></dt>
+<dd>
+<p>id, limit, TRES, in use, granted (<strong>-</strong> when there is no
+limit), free (granted less in use), for each <strong>Grp</strong> and
+<strong>Max</strong> limit as <strong>scontrol show assoc_mgr</strong>
+reports it, of the TRES in <strong>allocation.tres</strong> and of jobs
+and wall time. The ids are the account (the user's accounts, or
+<em>ACCOUNT</em>...), <em>ACCOUNT</em>/*USER* for the user's
+association, <strong>qos:</strong><em>QOS</em> for the limits of a QOS
+of these associations, and <strong>qos:</strong><em>QOS</em>/*ACCOUNT*
+and <strong>qos:</strong><em>QOS</em>/*USER* for its limits per account
+and per user. The use of <strong>GrpTRESMins</strong> is the
+TRES-minutes used since the last reset of the account's usage. With
+<strong>--users</strong>, the associations and QOS limits of every user
+of the accounts. For each filesystem of
+<strong>allocation.quota</strong>, the id <em>FILESYSTEM</em>:*GROUP*
+has the bytes and files of the user's group as <strong>lfs
+quota</strong> reports them, with the soft limit as
+<strong>quota</strong> and the hard one as <strong>limit</strong>. For
+each account, partition and QOS the user may submit to, as the
+partition's AllowAccounts, DenyAccounts, AllowQos, DenyQos and
+AllowGroups permit, the id <em>ACCOUNT</em>/*PARTITION*/*QOS* has the
+limit <strong>submit</strong> of TRES <strong>jobs</strong>: the jobs in
+use, granted and free under the tightest of GrpSubmitJobs and
+MaxSubmitJobs of the account and the user's association and
+GrpSubmitJobs, MaxSubmitJobsPA and MaxSubmitJobsPU of the QOS and the
+partition's QOS, counted as Slurm counts them, each array task as a job.
+The id <em>CLUSTER</em> has the limit <strong>MaxArraySize</strong>, one
+more than the largest array index the cluster takes.</p>
+</dd>
+<dt><strong>list logs</strong></dt>
+<dd>
+<p>id (<em>JOB</em>.out, <em>JOB</em>_<em>TASK</em>.err: the task and
+the stream), plain or packed, size, modified, path (for a packed log
+<em>IMAGE</em>:*ENTRY*); a file the out and err share once, as the out.
+Without ids, the logs of the started tasks of the jobs <strong>list
+jobs</strong> selects by <strong>--all</strong> and
+<strong>--since</strong>. <strong>cat</strong> <em>ID</em> also prints a
+file of the day folders or images named for <em>ID</em>, such as
+<em>&lt;job&gt;.gpu.tsv</em>.</p>
+</dd>
+<dt><strong>list config</strong></dt>
+<dd>
+<p>key, value, origin.</p>
+</dd>
+</dl>
+<h2 id="settings">SETTINGS</h2>
+<dl>
+<dt><strong>jobs.since</strong></dt>
+<dd>
+<p>How far back the lists of jobs, tasks, usage and logs look without
+--since or ids, as date(1) reads it. Default:
+<code>"14 days ago"</code>.</p>
+</dd>
+<dt><strong>jobs.active</strong></dt>
+<dd>
+<p>State groups that --state takes besides the Slurm state names.
+Default:
+<code>"PENDING,RUNNING,CONFIGURING,COMPLETING,SUSPENDED,REQUEUED,RESIZING"</code>.</p>
+</dd>
+<dt><strong>jobs.failed</strong></dt>
+<dd>
+<p>Default:
+<code>"FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE"</code>.</p>
+</dd>
+<dt><strong>jobs.ended</strong></dt>
+<dd>
+<p>Default:
+<code>"COMPLETED,CANCELLED,FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DEADLINE,PREEMPTED,REVOKED"</code>.</p>
+</dd>
+<dt><strong>jobs.resubmit</strong></dt>
+<dd>
+<p>The tasks resubmit sends again when given a job id: a state group or
+state names. Default: <code>"failed"</code>.</p>
+</dd>
+<dt><strong>logs.dir</strong></dt>
+<dd>
+<p>Folder of the day folders submit sends logs to and of the images of
+pack logs; relative paths start in the state folder. Default:
+<code>"logs"</code>.</p>
+</dd>
+<dt><strong>logs.keep_months</strong></dt>
+<dd>
+<p>Months of images to keep; packing deletes older images whole.
+Default: <code>12</code>.</p>
+</dd>
+<dt><strong>logs.keep_logs</strong></dt>
+<dd>
+<p>Logs to keep across all images; packing deletes the oldest images
+whole above it. Default: <code>200000</code>.</p>
+</dd>
+<dt><strong>logs.gpu_seconds</strong></dt>
+<dd>
+<p>Seconds between the GPU samples that a submit -- CMD job appends to
+&lt;job&gt;.gpu.tsv beside its logs, each task of an array to
+&lt;job&gt;_&lt;task&gt;.gpu.tsv. Default: <code>""</code>.</p>
+</dd>
+<dt><strong>pack.period</strong></dt>
+<dd>
+<p>The span of an image of pack logs, week or month; --period overrides
+it. Default: <code>"month"</code>.</p>
+</dd>
+<dt><strong>pack.name</strong></dt>
+<dd>
+<p>The packer job: its name, partition (empty: the cluster's default),
+time limit, memory and mksquashfs options. Default:
+<code>"slurmctl-pack"</code>.</p>
+</dd>
+<dt><strong>pack.partition</strong></dt>
+<dd>
+<p>Default: <code>""</code>.</p>
+</dd>
+<dt><strong>pack.time</strong></dt>
+<dd>
+<p>Default: <code>"01:00:00"</code>.</p>
+</dd>
+<dt><strong>pack.mem</strong></dt>
+<dd>
+<p>Default: <code>"2G"</code>.</p>
+</dd>
+<dt><strong>pack.options</strong></dt>
+<dd>
+<p>Default: <code>"-no-progress"</code>.</p>
+</dd>
+<dt><strong>usage.cpu_low</strong></dt>
+<dd>
+<p>Flags of list usage: a share of the allocation below which use is
+low, a ratio of peak to average above which use is spiky, and the
+seconds a job must have run before it gets a flag. Default:
+<code>0.5</code>.</p>
+</dd>
+<dt><strong>usage.mem_low</strong></dt>
+<dd>
+<p>Default: <code>0.25</code>.</p>
+</dd>
+<dt><strong>usage.gpu_low</strong></dt>
+<dd>
+<p>Default: <code>0.3</code>.</p>
+</dd>
+<dt><strong>usage.spike</strong></dt>
+<dd>
+<p>Default: <code>4</code>.</p>
+</dd>
+<dt><strong>usage.min_elapsed</strong></dt>
+<dd>
+<p>Default: <code>600</code>.</p>
+</dd>
+<dt><strong>nodes.free_states</strong></dt>
+<dd>
+<p>States in which a node takes new jobs; the free CPUs, GPUs and memory
+of a node in any other state are 0. Default:
+<code>"idle,mixed,completing,planned"</code>.</p>
+</dd>
+<dt><strong>nodes.states</strong></dt>
+<dd>
+<p>The node states that --state of list nodes takes, each also by the
+start of its name. Default:
+<code>"allocated,blocked,completing,down,drained,draining,fail,failing,future,idle,inval,maint,mixed,perfctrs,planned,power_down,powered_down,powering_down,powering_up,reboot_issued,reboot_requested,reserved,unknown"</code>.</p>
+</dd>
+<dt><strong>allocation.tres</strong></dt>
+<dd>
+<p>The TRES that list allocation reports, and the filesystems whose lfs
+quota it reports (empty: none). Default:
+<code>"cpu,gres/gpu,mem"</code>.</p>
+</dd>
+<dt><strong>allocation.quota</strong></dt>
+<dd>
+<p>Default: <code>""</code>.</p>
+</dd>
+<dt><strong>update.keys</strong></dt>
+<dd>
+<p>The keys update changes. Any other key is an error, but in records on
+stdin a key that list settings shows passes. Default:
+<code>"Account,ArrayTaskThrottle,Comment,Deadline,Dependency,ExcNodeList,Features,Gres,JobName,MailType,MailUser,MinMemoryCPU,MinMemoryNode,Nice,NumCPUs,NumNodes,NumTasks,Partition,Priority,QOS,ReqNodeList,Requeue,ReservationName,StartTime,TimeLimit,TimeMin,WorkDir"</code>.</p>
+</dd>
+<dt><strong>submit.values.partition</strong></dt>
+<dd>
+<p>The list command whose first column completes the value of each
+option of submit. Default: <code>"partitions"</code>.</p>
+</dd>
+<dt><strong>submit.values.qos</strong></dt>
+<dd>
+<p>Default: <code>"qos"</code>.</p>
+</dd>
+<dt><strong>submit.values.account</strong></dt>
+<dd>
+<p>Default: <code>"accounts"</code>.</p>
+</dd>
+<dt><strong>submit.values.nodelist</strong></dt>
+<dd>
+<p>Default: <code>"nodes"</code>.</p>
+</dd>
+<dt><strong>submit.values.exclude</strong></dt>
+<dd>
+<p>Default: <code>"nodes"</code>.</p>
+</dd>
+<dt><strong>update.values.Partition</strong></dt>
+<dd>
+<p>The list command whose first column completes the value of each key
+of update. Default: <code>"partitions"</code>.</p>
+</dd>
+<dt><strong>update.values.QOS</strong></dt>
+<dd>
+<p>Default: <code>"qos"</code>.</p>
+</dd>
+<dt><strong>update.values.Account</strong></dt>
+<dd>
+<p>Default: <code>"accounts"</code>.</p>
+</dd>
+<dt><strong>update.values.ExcNodeList</strong></dt>
+<dd>
+<p>Default: <code>"nodes"</code>.</p>
+</dd>
+<dt><strong>update.values.ReqNodeList</strong></dt>
+<dd>
+<p>Default: <code>"nodes"</code>.</p>
+</dd>
+</dl>
+<h2 id="exit-status">EXIT STATUS</h2>
+<dl>
+<dt><strong>0</strong></dt>
+<dd>
+<p>Success, also when there was nothing to do.</p>
+</dd>
+<dt><strong>1</strong></dt>
+<dd>
+<p>A Slurm command failed, an id, name or file matched nothing, or a
+write did not take effect for every input.</p>
+</dd>
+<dt><strong>2</strong></dt>
+<dd>
+<p>A usage error: an unknown command, kind, option, setting or key, a
+value that does not exist, or a missing value.</p>
+</dd>
+</dl>
+<h2 id="environment">ENVIRONMENT</h2>
+<dl>
+<dt><strong>SLURMCTL_CONFIG_DIR, SLURMCTL_DATA_DIR, SLURMCTL_STATE_DIR,
+SLURMCTL_CACHE_DIR</strong></dt>
+<dd>
+<p>The folders of the settings for every machine, of this machine's
+settings, of the logs, and of what completion reads; else
+<em>$XDG_CONFIG_HOME/slurmctl</em>, <em>$XDG_DATA_HOME/slurmctl</em>,
+<em>$XDG_STATE_HOME/slurmctl</em> and <em>$XDG_CACHE_HOME/slurmctl</em>,
+else the XDG defaults.</p>
+</dd>
+<dt><strong>NO_COLOR</strong></dt>
+<dd>
+<p>When set, a terminal gets no colors.</p>
+</dd>
+</dl>
+<h2 id="files">FILES</h2>
+<dl>
+<dt><em>logs.dir/&lt;YYYY-MM-DD&gt;/</em></dt>
+<dd>
+<p>The plain logs of the jobs submitted that day.</p>
+</dd>
+<dt><em>logs.dir/&lt;YYYY-MM&gt;.sqfs,
+logs.dir/&lt;YYYY&gt;-W&lt;WW&gt;.sqfs</em></dt>
+<dd>
+<p>The packed files of the day folders of one month or ISO week, each at
+<em>&lt;YYYY-MM-DD&gt;/&lt;name&gt;</em>.</p>
+</dd>
+<dt><em>logs.dir/.lock, logs.dir/.days.lock</em></dt>
+<dd>
+<p>The locks of the packer and of the day folders.</p>
+</dd>
+<dt><em>$SLURMCTL_CACHE_DIR/&lt;KIND&gt;.tsv</em></dt>
+<dd>
+<p>The records the last <strong>list</strong> <em>KIND</em> printed, and
+options.tsv, the options of sbatch.</p>
+</dd>
+</dl>
+<h2 id="examples">EXAMPLES</h2>
+<dl>
+<dt><code>slurmctl submit --array=0-9 -p gpu run.slurm data/a.csv</code></dt>
+<dd>
+<p>Submit an array job with an argument for the script.</p>
+</dd>
+<dt><code>slurmctl submit --gres=gpu:1 --time=2:00:00 -- python train.py --lr 0.1</code></dt>
+<dd>
+<p>Submit a command as the whole job.</p>
+</dd>
+<dt><code>printf '%s\n' 'train --seed 1' 'train --seed 2' | slurmctl submit -p gpu --time=1:00:00</code></dt>
+<dd>
+<p>Submit two command lines as one array of two tasks.</p>
+</dd>
+<dt><code>slurmctl list allocation | awk -F'\t' '$2 == "submit"'</code></dt>
+<dd>
+<p>The free job slots of each account, partition and QOS.</p>
+</dd>
+<dt><code>slurmctl list jobs --state failed | slurmctl resubmit -n</code></dt>
+<dd>
+<p>Show what resubmitting the failed jobs of the project would
+submit.</p>
+</dd>
+<dt><code>slurmctl list tasks --state pending 1234 | slurmctl cancel</code></dt>
+<dd>
+<p>Cancel the pending tasks of array job 1234.</p>
+</dd>
+<dt><code>slurmctl update 1234 ArrayTaskThrottle=4 TimeLimit=12:00:00</code></dt>
+<dd>
+<p>Let four tasks run at once and shorten the time limit.</p>
+</dd>
+<dt><code>slurmctl list usage --gpu 1234</code></dt>
+<dd>
+<p>CPU, memory, disk and GPU use of a running job, with its flags.</p>
+</dd>
+<dt><code>slurmctl list nodes --partition gpu --state idle,mixed</code></dt>
+<dd>
+<p>The nodes of a partition that take jobs, with their free
+resources.</p>
+</dd>
+<dt><code>slurmctl submit --comment=row=r12 -- python train.py</code></dt>
+<dd>
+<p>Submit a job with a row id beside its commit in its comment.</p>
+</dd>
+<dt><code>slurmctl list jobs --all | awk -F'\t' '$13 ~ /(^|,)row=r12(,|$)/'</code></dt>
+<dd>
+<p>The jobs of that row, also those submitted with <strong>sbatch
+--comment=row=r12</strong> itself.</p>
+</dd>
+<dt><code>slurmctl list logs --plain | slurmctl pack logs --period week</code></dt>
+<dd>
+<p>Fold the plain logs of ended jobs into the week images, as a job.</p>
+</dd>
+<dt><code>slurmctl cat 1234_7.err</code></dt>
+<dd>
+<p>Print the error log of task 7.</p>
+</dd>
+</dl>
+<h2 id="see-also">SEE ALSO</h2>
+<p><strong>sbatch</strong>(1), <strong>scancel</strong>(1),
+<strong>scontrol</strong>(1), <strong>squeue</strong>(1),
+<strong>sacct</strong>(1), <strong>sstat</strong>(1),
+<strong>sinfo</strong>(1), <strong>sshare</strong>(1),
+<strong>mksquashfs</strong>(1), <strong>unsquashfs</strong>(1)</p>
+</main>
+<footer><span>slurmctl</span><span></span><span>slurmctl(1)</span></footer>
+</body>
+</html>

@@ -448,32 +448,63 @@ version() {
   else git -C "$SLURMCTL_HOME" describe --always --dirty 2>/dev/null || echo unknown; fi
 }
 
-# man_page TEMPLATE: the man page, its commands, options and settings filled in from the spec and the defaults
-man_page() {
+# rst_page FILE: FILE with the text between each `.. @generated NAME` and its `.. @end NAME` line made from the spec and
+# the defaults, NAME being commands, options or settings
+rst_page() {
   local cmds opts settings
-  cmds=$(awk -F'\t' '
-    function m(s) { gsub(/\\/, "\\\\", s); gsub(/-/, "\\-", s); return s }
-    $1 == "group" { printf ".SS \"%s\"\n", $2 }
-    $1 == "cmd" { printf ".TP\n.B slurmctl %s\\fR %s\n%s\n", m($2), m($3), m($4) }' "$SPEC")
-  opts=$(awk -F'\t' '
-    function m(s) { gsub(/\\/, "\\\\", s); gsub(/-/, "\\-", s); return s }
-    $1 == "opt" { n = split($2, sp, " "); s = ""
-      for (i = 1; i <= n; i++) s = s (i > 1 ? ", " : "") "\\fB" m(sp[i]) "\\fR"
-      if ($3 != "") s = s " \\fI" $3 "\\fR"
-      printf ".TP\n%s\n%s\n", s, m($4) }' "$SPEC")
-  settings=$(awk '
-    function m(s) { gsub(/\\/, "\\\\", s); gsub(/-/, "\\-", s); return s }
+  # shellcheck disable=SC2016
+  local awk_lib='
+    function esc(s) { gsub(/\*/, "\\*", s); gsub(/`/, "\\`", s); gsub(/\|/, "\\|", s); return s }
+    function fold(s, pad,   n, w, i, line, out) {
+      n = split(s, w, " "); out = ""; line = pad
+      for (i = 1; i <= n; i++) {
+        if (line != pad && length(line) + 1 + length(w[i]) > 118) { out = out line "\n"; line = pad }
+        line = line (line == pad ? "" : " ") w[i]
+      }
+      return out line
+    }
+    # a word of a synopsis: options in bold, METAVARS in italics with the dots that follow them, the brackets around as they are
+    function word(w,   pre, post, core, dots) {
+      pre = ""; post = ""
+      while (w ~ /^[[(]/) { pre = pre substr(w, 1, 1); w = substr(w, 2) }
+      while (w ~ /[])., ]$/) { post = substr(w, length(w), 1) post; w = substr(w, 1, length(w) - 1) }
+      core = w; dots = ""
+      if (match(post, /^\.+/)) dots = substr(post, 1, RLENGTH)
+      if (core ~ /^--?[A-Za-z][-A-Za-z]*$/) core = "**" core "**"
+      else if (core ~ /^[A-Z][A-Z]+$/) { core = "*" core dots "*"; post = substr(post, length(dots) + 1) }
+      else if (core ~ /^[A-Z][A-Z]+=[A-Z][A-Z]+$/) { split(core, kv, "="); core = "*" kv[1] "*\\ =\\ *" kv[2] dots "*"; post = substr(post, length(dots) + 1) }
+      else core = esc(core)
+      return pre core post
+    }
+    function words(s,   n, w, i, out) {
+      n = split(s, w, " "); out = ""
+      for (i = 1; i <= n; i++) out = out (i > 1 ? " " : "") word(w[i])
+      return out
+    }'
+  cmds=$(awk -F'\t' "$awk_lib"'
+    $1 == "group" { print $2; s = ""; for (i = 0; i < length($2); i++) s = s "-"; print s; print "" }
+    $1 == "cmd" { printf "**slurmctl %s**%s\n   %s\n\n", $2, ($3 == "" ? "" : " " words($3)), esc($4) }' "$SPEC")
+  opts=$(awk -F'\t' "$awk_lib"'
+    $1 == "opt" { m = split($2, sp, " "); s = ""
+      for (i = 1; i <= m; i++) s = s (i > 1 ? ", " : "") "**" sp[i] "**"
+      if ($3 != "") s = s " *" $3 "*"
+      printf "%s\n   %s\n\n", s, esc($4) }' "$SPEC")
+  settings=$(awk "$awk_lib"'
     NR <= 3 { next }
     /^\[/ { sec = $0; gsub(/[][]/, "", sec); next }
     /^#/ { sub(/^# ?/, ""); text = text (text == "" ? "" : " ") $0; next }
     /=/ { k = $0; sub(/[ \t]*=.*/, "", k); v = $0; sub(/^[^=]*=[ \t]*/, "", v)
-          printf ".TP\n.B %s.%s\n%sDefault: %s.\n", m(sec), m(k), (text == "" ? "" : m(text) "\n"), m(v); text = "" }
+          printf "**%s.%s**\n%s\n\n", sec, k, fold((text == "" ? "" : esc(text) " ") "Default: ``" v "``.", "   "); text = "" }
     /^$/ { text = "" }' "$DEFAULTS")
   CMDS=$cmds OPTS=$opts SETTINGS=$settings awk '
-    $0 == ".\\\" @commands" { print ENVIRON["CMDS"]; next }
-    $0 == ".\\\" @options" { print ENVIRON["OPTS"]; next }
-    $0 == ".\\\" @settings" { print ENVIRON["SETTINGS"]; next }
-    { print }' "$1"
+    /^\.\. @generated (commands|options|settings)$/ {
+      print; print ""
+      body = ENVIRON[$3 == "commands" ? "CMDS" : $3 == "options" ? "OPTS" : "SETTINGS"]
+      if (body != "") print body
+      print ""; skip = 1; next
+    }
+    skip && /^\.\. @end / { skip = 0 }
+    !skip { print }' "$1"
 }
 
 # output HEADER...: records on stdin to stdout, on a terminal aligned under a header and states colored; a list

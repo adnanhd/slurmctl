@@ -93,7 +93,8 @@ commands; packing logs needs `mksquashfs` and `unsquashfs` where the packer job 
 ## Sources
 
 `lib/spec.tsv` lists every command and option. The help, the option parsing and the completions read it at run
-time, and `make man` and `make readme` write the man page and the help above from it and from the settings in
-`lib/defaults.toml`; the tests check that both are current.
+time. `docs/slurmctl.rst` is the one documentation source: `make docs` fills its commands, options and settings from
+the spec and from `lib/defaults.toml`, then writes `man/slurmctl.1` and `site/slurmctl/index.html` from it with
+pandoc. `make readme` writes the help above. The tests check that all of them are current.
 
 `make test` runs `tests/run.sh`: slurmctl against stub Slurm commands in a temporary folder (`TMPDIR`).

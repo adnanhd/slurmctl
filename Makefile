@@ -4,7 +4,7 @@ LIB = $(wildcard lib/*.sh) lib/spec.tsv lib/defaults.toml
 # The recipes read these paths from the environment, so a path is never part of a command's text
 export PREFIX SHARE
 
-.PHONY: install uninstall man readme test
+.PHONY: install uninstall docs readme test
 
 install: man/slurmctl.1
 	mkdir -p "$$SHARE/lib" "$$PREFIX/bin" "$$PREFIX/share/man/man1" "$$PREFIX/share/bash-completion/completions" \
@@ -26,9 +26,14 @@ uninstall:
 	  "$$PREFIX/share/zsh/site-functions/_slurmctl"
 	rm -rf "$$SHARE/lib" "$$SHARE/libexec" "$$SHARE/slurmctl" "$$SHARE/VERSION"
 
-# The man page and the help in the README come from lib/spec.tsv and lib/defaults.toml; tests/ checks both.
-man:
-	SLURMCTL_HOME=. bash -c '. lib/core.sh; man_page man/slurmctl.1.in' > man/slurmctl.1
+# docs/slurmctl.rst takes its commands, options and settings from lib/spec.tsv and lib/defaults.toml; pandoc renders
+# man/slurmctl.1 and site/slurmctl/index.html from the page. The help in the README comes from the spec too; tests/ checks all.
+docs:
+	SLURMCTL_HOME=. bash -c '. lib/core.sh; rst_page docs/slurmctl.rst' > docs/.slurmctl.rst.new
+	mv docs/.slurmctl.rst.new docs/slurmctl.rst
+	mkdir -p site/slurmctl
+	pandoc -f rst -s -t man -V pandoc-version= --lua-filter docs/man.lua docs/slurmctl.rst -o man/slurmctl.1
+	pandoc -f rst -s -t html5 --template docs/template.html --shift-heading-level-by=1 docs/slurmctl.rst -o site/slurmctl/index.html
 
 readme:
 	{ sed '/^<!-- help -->$$/q' README.md; echo '```'; ./slurmctl --help; echo '```'; \
