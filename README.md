@@ -4,15 +4,21 @@ Submit Slurm jobs with their git commit, and list and act on jobs, nodes, accoun
 tab-separated records, the id first; the write commands take ids as arguments or read those records on stdin, and
 `-n` shows what they would do.
 
+slurmctl keeps no record of its own. `submit` writes the commit, branch, remote and project into the job's comment,
+and every command reads jobs, comments and logs from squeue, sacct, scontrol and sstat, so a job submitted with
+sbatch itself is listed, resubmitted and has its logs found like any other. `pack logs` folds only the day folders
+under `logs.dir`; a log in a project folder stays where the job wrote it.
+
 ```sh
 slurmctl submit --array=0-9 run.slurm data/a.csv          # options go to sbatch, words after the script to it
 slurmctl submit --gres=gpu:1 -- python train.py --lr 0.1  # a command as the whole job
+slurmctl submit --comment=row=r12 -- python train.py      # a row id in the comment, after the commit
 printf '%s\n' 'train --seed 1' 'train --seed 2' | slurmctl submit -p gpu   # one array, a task per line
 slurmctl list allocation                                  # limits, use and free job slots per partition and QOS
 slurmctl list tasks --state pending 1234 | slurmctl cancel
 slurmctl update 1234 ArrayTaskThrottle=4
 slurmctl list usage --gpu 1234                            # CPU, memory, disk, GPU use and flags
-slurmctl list logs --plain | slurmctl pack logs           # ended jobs' logs into month images, as a job
+slurmctl list logs --plain | slurmctl pack logs           # the day folders' logs of ended jobs into month images
 ```
 
 <!-- help -->
@@ -22,21 +28,19 @@ slurmctl [OPTION...] COMMAND ...
 Submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs.
 
 Job Commands:
-  submit [OPTION...] SCRIPT [ARG...]      Submit SCRIPT with sbatch and record it
+  submit [OPTION...] SCRIPT [ARG...]      Submit SCRIPT with sbatch, its commit in the job's comment
   submit [OPTION...] -- CMD [ARG...]      Submit CMD as the whole job
   submit [OPTION...] < LINES              Submit the command lines on stdin, several as one array
   cancel [-n] [ID...]                     Cancel jobs or array tasks
   resubmit [-n] [ID...]                   Submit the failed tasks of jobs again
   update [-n] [ID... KEY=VALUE...]        Change settings of queued or running jobs
-  add jobs [-n]                           Add the job records on stdin to the record file
 
 Job List Commands:
   list jobs [--all] [--state STATE] [--since DATE] [ID...]
-                                          Jobs with state, tasks, time, place, commit and command
+                                          Jobs with state, tasks, time, place, commit, command and comment
   list tasks [--state STATE] [ID...]      The array tasks of jobs
   list settings [ID...]                   Every setting scontrol shows for jobs
   list usage [--gpu] [ID...]              CPU, memory, disk, network and GPU use of jobs, with flags
-  list history                            The jobs the older history files hold
 
 Cluster Commands:
   list nodes [--partition PART] [--state NODESTATE] [NODE...]
@@ -47,11 +51,11 @@ Cluster Commands:
   list allocation [--users] [ACCOUNT...]  Limits of accounts and quotas, and what is in use
 
 Log Commands:
-  list logs [--plain] [ID...]             Logs of jobs, plain or packed
+  list logs [--all] [--since DATE] [--plain] [ID...]
+                                          The out and err files of jobs, plain or packed
   cat [-f] ID...                          Print the logs of jobs, tasks or streams
-  pack logs [-n] [ID...]                  Fold the logs of ended jobs into month images
-  list leftovers                          Files the older log layout left behind
-  remove leftovers [-n] [PATH...]         Remove leftover files
+  pack logs [-n] [--period PERIOD] [ID...]
+                                          Fold the logs of ended jobs into an image per week or month
 
 Setting Commands:
   list config                             Every setting with its origin
@@ -68,6 +72,7 @@ Options:
      --partition=PART                     Only nodes of PART
      --users                              Also each user's use of the accounts
      --plain                              Only logs not packed yet
+     --period=PERIOD                      week or month, the span of an image; else pack.period
   -f --follow                             Follow the log of a running job
 
 See the slurmctl(1) man page for details.

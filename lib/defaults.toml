@@ -3,7 +3,7 @@
 # origin. An empty value turns its feature off.
 
 [jobs]
-# How far back list jobs and list tasks look when given neither --since nor ids, as date(1) reads it.
+# How far back the lists of jobs, tasks, usage and logs look without --since or ids, as date(1) reads it.
 since = "14 days ago"
 # State groups that --state takes besides the Slurm state names.
 active = "PENDING,RUNNING,CONFIGURING,COMPLETING,SUSPENDED,REQUEUED,RESIZING"
@@ -13,8 +13,7 @@ ended = "COMPLETED,CANCELLED,FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DE
 resubmit = "failed"
 
 [logs]
-# Folder of the plain logs, one subfolder per submission day, and of the month images; relative paths start in
-# the state folder.
+# Folder of the day folders submit sends logs to and of the images of pack logs; relative paths start in the state folder.
 dir = "logs"
 # Months of images to keep; packing deletes older images whole.
 keep_months = 12
@@ -23,10 +22,10 @@ keep_logs = 200000
 # Seconds between the GPU samples that a submit -- CMD job appends to <job>.gpu.tsv beside its logs, each task of an
 # array to <job>_<task>.gpu.tsv.
 gpu_seconds = ""
-# Folders of the older log layout, read by list leftovers and list history.
-legacy = "~/.slurm/log ~/.slurm"
 
 [pack]
+# The span of an image of pack logs, week or month; --period overrides it.
+period = "month"
 # The packer job: its name, partition (empty: the cluster's default), time limit, memory and mksquashfs options.
 name = "slurmctl-pack"
 partition = ""

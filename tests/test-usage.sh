@@ -6,7 +6,7 @@ sandbox
 work=$(pwd -P)
 L=$XDG_STATE_HOME/slurmctl/logs
 day=$(date +%Y-%m-%d)
-# row FIELD...: a record of the 16 fields list usage asks sacct for
+# row FIELD...: a record of the 18 fields list usage asks sacct for, or of the first 16
 row() { local IFS=$'\t'; printf '%s\n' "$*"; }
 {
   row 7001 7001 COMPLETED 7724 16 1 07:36:47 110G "" "" "" "" "" "" cpu=16,gres/gpu=1,mem=110G,node=1 "$work"
@@ -42,15 +42,16 @@ printf '[usage]\ncpu_low = ""\nmin_elapsed = 8000\n' >"$XDG_CONFIG_HOME/slurmctl
 same "an empty threshold turns its flag off; a short job gets no flag" "-	mem-low,mem-spike" \
   "$("$S" list usage 7001 7002_3 | cut -f15 | tr '\n' '\t' | sed 's/\t$//')"
 
-# a project whose path holds \t or \\ lists the job that ran there and the one recorded from there
+# a project whose path holds \t or \\ lists the job that ran there, the one whose comment names it as its project and
+# the one whose submit line does, as Slurm keeps it without job_comment
 n=7100
 for dir in 'p\tq' 'p\\q'; do
   mkdir "$SANDBOX/$dir" && cd "$SANDBOX/$dir"
-  printf '%s\ttruba\t%s 10:00\t%s\t/elsewhere\t\t\t\t-\t-\t-\n' $((n + 1)) "$day" "$(pwd -P | sed 's/\\/\\\\/g')" |
-    "$S" add jobs >/dev/null
-  { row $n $n COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 "$(pwd -P)"
-    row $((n + 1)) $((n + 1)) COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 /elsewhere; } >"$STUBS/sacct.out"
-  same "list usage in $dir lists the job that ran there and the one recorded from there" "$n $((n + 1))" \
+  { row $n $n COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 "$(pwd -P)" "" "sbatch x.sh"
+    row $((n + 1)) $((n + 1)) COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 /elsewhere "row=1,project=$(pwd -P)" "sbatch x.sh"
+    row $((n + 2)) $((n + 2)) COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 /elsewhere "" "sbatch --comment=project=$(pwd -P) x.sh"
+    row $((n + 3)) $((n + 3)) COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 /elsewhere "" "sbatch x.sh"; } >"$STUBS/sacct.out"
+  same "list usage in $dir lists the jobs of this project by working folder, comment or submit line" "$n $((n + 1)) $((n + 2))" \
     "$("$S" list usage | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
   cd "$work"
   n=$((n + 10))

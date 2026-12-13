@@ -103,8 +103,8 @@ cmd_list_allocation() {
     for fs in $(conf allocation.quota); do
       # lfs puts a long filesystem name on a line of its own, its numbers on the next
       lfs quota -q -g "$group" "$fs" | QUOTA_FS=$fs QUOTA_ID=$fs:$group awk -v OFS='\t' '
-        $1 "" == ENVIRON["QUOTA_FS"] "" {
-          s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", ENVIRON["QUOTA_ID"], s; exit
+        $1 "" == ENVIRON["QUOTA_FS"] "" && !n++ {
+          s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", ENVIRON["QUOTA_ID"], s
         }' ||
         say "lfs quota failed on $fs"
     done

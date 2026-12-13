@@ -54,44 +54,40 @@ for locale in C C.UTF-8; do
   done
 done
 
-# list jobs escapes the command of a job the record file lacks
-printf '%s\n' $'1003\tRUNNING\tgpu\tc\t2026-12-01T10:00:00\t2026-12-01T10:01:00\t0:10\tnode1\tNone\t-\t/w\t/w/c.sh \x01\r' >"$STUBS/squeue.out"
-same "list jobs escapes a command's control bytes" '/w/c.sh \x01\r' "$("$S" list jobs --all | awk -F'\t' '$1 == 1003 { print $NF }')"
+# list jobs escapes the command of a job, as the queue holds it
+fake_squeue
+table "$STUBS/squeue.db" JobArrayID ArrayJobID State WorkDir Command
+rows "$STUBS/squeue.db" $'1003|1003|RUNNING|/w|/w/c.sh \x01\r'
+same "list jobs escapes a command's control bytes" '/w/c.sh \x01\r' "$("$S" list jobs --all | awk -F'\t' '$1 == 1003 { print $12 }')"
 
-# a history file's JSON strings, with their escapes undone, become fields escaped as tierctl escapes them
-mkdir -p "$HOME/.slurm/log"
-P=$(cd "$SANDBOX/work" && pwd -P)
-cat >"$HOME/.slurm/log/${P//\//-}.slurm.log" <<'EOF'
-{"job_id":"8101","script":"wrap","branch":"x\u0001y","repo":"a\tb","out_path":"/o\nut ü \\ \"q\" \/","created":"2026-03-01T09:00:00+03:00"}
-EOF
-hist=$(cd "$P" && "$S" list history)
-same "history: the branch x\\u0001y is x\\x01y" 'x\x01y' "$(cut -f7 <<<"$hist")"
-same "history: the repo a\\tb is a tab" 'a\tb' "$(cut -f8 <<<"$hist")"
-same "history: \\n \\u00fc \\\\ \\\" \\/ in a path come back as written" "$(reference $'/o\nut \xc3\xbc \\ "q" /')" "$(cut -f9 <<<"$hist")"
-# a recorded output file pattern is a name with specifiers: its own text and the values filled in match as written
+# an output file pattern is a name with specifiers: its own text and the values filled in match as written, a
+# field only Slurm fills in as any text
+fake_sacct
 work=$(pwd -P)
-printf '200\ttruba\t%s 10:00\t%s\t%s\t\t\t\t%s\t%s\t-\n' "$(date +%Y-%m-%d)" "$work" "$work" \
-  "$work/run[1] *?(x)\\\\z-%u-%j.out" "$work/run[1] *?(x)\\\\z-%u-%j.out" | "$S" add jobs >/dev/null
-echo "real of 200" >"$work/run[1] *?(x)\\z-a&b\\c-200.out"
-echo "decoy of 200" >"$work/run1 QQ(x)z-a&bc-200.out"
+printf 'StdErr StdOut\n' >"$STUBS/sacct.helpformat"
+table "$STUBS/sacct.db" JobID JobIDRaw State End JobName WorkDir StdOut SubmitLine
+rows "$STUBS/sacct.db" "200|200|COMPLETED|$(date +%Y-%m-%d)T10:00:00|j|$work|$work/run[1] *?(x)\\z-%u-%s-%j.out|sbatch x.sh"
+echo "real of 200" >"$work/run[1] *?(x)\\z-a&b\\c-batch-200.out"
+echo "decoy of 200" >"$work/run1 QQ(x)z-a&bc-batch-200.out"
 same "cat finds the log the pattern names, globbing neither its text nor the user" "real of 200" \
   "$(USER='a&b\c' "$S" cat 200 2>&1)"
-# recorded submit words read back as shq wrote them; any other text is refused, and nothing in it runs
+rm "$STUBS/sacct.helpformat"
+
+# the words of a submit line read back as shq wrote them; any other job text goes as it is, and nothing in a submit
+# line runs here
 printf '#!/bin/bash\necho hi\n' >run.slurm
-{ printf '300\ttruba\t%s 10:00\t%s\t%s\t\t\t\t\t\t' "$(date +%Y-%m-%d)" "$work" "$work"; cat <<'END'
-run.slurm -- 'a b' 'it'\\''s' '$HOME' 'x\\y' 'l\nm'
-END
-  printf '301\ttruba\t%s 10:00\t%s\t%s\t\t\t\t\t\t' "$(date +%Y-%m-%d)" "$work" "$work"; cat <<'END'
-run.slurm $(touch${IFS}pwned) `touch pwned2`
-END
-} | "$S" add jobs >/dev/null
+table "$STUBS/sacct.db" JobID State WorkDir Comment SubmitLine
+printf '%s\t%s\t%s\t\t%s\n' 300_1 FAILED "$work" "sbatch --array=0-1 --wrap=exec run.slurm 'a b' 'it'\''s' '\$HOME' 'x\\y' 'l"$'\036'"m'" \
+  301_1 FAILED "$work" 'sbatch --array=0-1 --wrap=exec run.slurm $(touch${IFS}pwned) `touch pwned2`' \
+  302 FAILED "$work" 'sbatch run.slurm $(touch${IFS}pwned3) `touch pwned4`' >>"$STUBS/sacct.db"
 want=$(cat <<'END'
---array=1 run.slurm 'a b' 'it'\''s' '$HOME' 'x\y' 'l
-m'
+--array=1 --job-name=run.slurm '--wrap=exec run.slurm '\''a b'\'' '\''it'\''\'\'''\''s'\'' '\''$HOME'\'' '\''x\y'\'' '\''l
+m'\'''
 END
 )
-check "resubmit reads recorded words holding quotes, spaces, \$, a backslash and a newline" has "$("$S" resubmit -n 300_1 2>&1)" "$want"
-"$S" resubmit -n 301_1 >/dev/null 2>&1 && rc=0 || rc=$?
-check "resubmit refuses recorded words that are no quoted words" test "$rc" = 1
-check "resubmit runs nothing the recorded words hold" test ! -e "$work/pwned" -a ! -e "$work/pwned2"
+check "resubmit reads the words of a submit line holding quotes, spaces, \$, a backslash and a newline" has "$("$S" resubmit -n 300_1 2>&1)" "$want"
+check "resubmit sends job text that is no quoted words as it is" \
+  has "$("$S" resubmit -n 301_1 2>&1)" "'--wrap=exec run.slurm \$(touch\${IFS}pwned) \`touch pwned2\`'"
+check "and the words after a script as words" has "$("$S" resubmit -n 302 2>&1)" "run.slurm '\$(touch\${IFS}pwned3)' '\`touch' 'pwned4\`'"
+check "resubmit runs nothing a submit line holds" test ! -e "$work/pwned" -a ! -e "$work/pwned2" -a ! -e "$work/pwned3" -a ! -e "$work/pwned4"
 finish

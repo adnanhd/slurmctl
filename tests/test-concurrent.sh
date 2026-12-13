@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Runs at once on one record file, cache and logs folder end as the same runs one after another: no record lost,
-# doubled or torn, no reader that fails or prints half a change, and a run that waits for another says so.
+# Runs at once on one cache and logs folder end as the same runs one after another: no log lost, doubled or torn, no
+# reader that fails or prints half a change, and a run that waits for another says so.
 set -u
 . "$(dirname "$0")/lib.sh"
 sandbox
+fake_sacct
+fake_squeue
 OUT=$SANDBOX/runs WRAP=$SANDBOX/wrap
 mkdir -p "$OUT" "$WRAP" "$XDG_CONFIG_HOME/slurmctl"
-JOBS=$XDG_STATE_HOME/slurmctl/.jobs.tsv L=$XDG_STATE_HOME/slurmctl/logs CONF=$XDG_CONFIG_HOME/slurmctl/config.toml
+L=$XDG_STATE_HOME/slurmctl/logs CONF=$XDG_CONFIG_HOME/slurmctl/config.toml work=$(pwd -P)
 export HELP_FILE=$ROOT/tests/sbatch-help.txt
 printf 'ClusterName = truba\n' >"$STUBS/scontrol.out"
-# sbatch gives each job an id of its own and, with QUEUE_DAY, queues it as submitted that day
+# sbatch gives each job an id of its own and, with QUEUE_DAY, queues it as submitted that day, logging where its
+# --output says
 cat >"$SANDBOX/bin/sbatch" <<'EOF'
 #!/usr/bin/env bash
 if [ "$*" = --help ]; then cat "$HELP_FILE"; exit 0; fi
@@ -18,10 +21,11 @@ exec 9>>"$STUBS/ids.lock"
 flock 9
 id=$(($(cat "$STUBS/ids" 2>/dev/null || echo 5000) + 1))
 echo "$id" >"$STUBS/ids"
-[ -z "${QUEUE_DAY-}" ] || echo "$id ${QUEUE_DAY}T23:59:59" >>"$STUBS/queue"
+out=
+for a; do case $a in --output=*) out=${a#--output=} ;; esac; done
+[ -z "${QUEUE_DAY-}" ] || printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$id" "$id" "${QUEUE_DAY}T23:59:59" "$out" >>"$STUBS/squeue.db"
 echo "$id"
 EOF
-printf '#!/usr/bin/env bash\n[ ! -f "$STUBS/queue" ] || cat "$STUBS/queue"\n' >"$SANDBOX/bin/squeue"
 # date answers for the day FAKE_DAY when it is set and the caller names no date of its own
 cat >"$WRAP/date" <<EOF
 #!/usr/bin/env bash
@@ -35,8 +39,12 @@ for c in mksquashfs rm rmdir sort; do
   printf '#!/usr/bin/env bash\n[ -z "${SLOW_%s-}" ] || { : >"$OUT/%s.started"; sleep "$SLOW_%s"; }\nexec %s "$@"\n' \
     "$c" "$c" "$c" "$(command -v "$c")" >"$WRAP/$c"
 done
-chmod +x "$SANDBOX/bin/sbatch" "$SANDBOX/bin/squeue" "$WRAP"/*
+chmod +x "$SANDBOX/bin/sbatch" "$WRAP"/*
 export OUT PATH=$WRAP:$PATH
+table "$STUBS/squeue.db" JobArrayID ArrayJobID JobID SubmitTime STDOUT
+table "$STUBS/sacct.db" JobID JobIDRaw State End JobName WorkDir SubmitLine
+# ended ID DAY: a job of this folder that ended on DAY, logging into the day folder of DAY
+ended() { printf '%s\t%s\tCOMPLETED\t%sT10:00:00\tj\t%s\t%s\n' "$1" "$1" "$2" "$work" "sbatch --output=$L/$2/%j.out --error=$L/$2/%j.err --wrap=true" >>"$STUBS/sacct.db"; }
 
 # at_once NAME N COMMAND...: N runs of COMMAND started together; run i, with RUN=i, leaves $OUT/NAME.i.out, .err
 # and .rc
@@ -66,25 +74,10 @@ holding() {
   HOLDER=$!
   while [ ! -e "$OUT/held" ]; do sleep 0.01; done
 }
-# rec ID...: a job record of each id
-rec() { local id; for id; do printf '%s\ttruba\t2026-12-01 10:00\t/p\t/p\t\t\t\t-\t-\t-\n' "$id"; done; }
 
-# add jobs and submit: the record file
-add() { { rec 901 902 903; rec $((910 + RUN)); } | SLOW_sort=0.3 "$S" add jobs; }
-at_once add 8 add
-same "eight add jobs at once all exit 0" "$(zeros 8)" "$(rcs add 8)"
-same "the record file holds each record once" "$(rec 901 902 903 911 912 913 914 915 916 917 918)" "$(tail -n +2 "$JOBS")"
-same "each record is printed by the one run that added it" "$(rec 901 902 903 911 912 913 914 915 916 917 918)" \
-  "$(cat "$OUT"/add.*.out | sort -n)"
-holding "$JOBS.lock"
-err=$(rec 920 | "$S" add jobs 2>&1 >/dev/null)
-wait "$HOLDER"
-same "a run that waits for the record file says so" "slurmctl: waiting for $JOBS" "$err"
-check "and then adds its record" grep -q '^920	' "$JOBS"
 at_once submit 8 "$S" submit -- true
 same "eight submits at once all exit 0" "$(zeros 8)" "$(rcs submit 8)"
 same "each prints a job id of its own" "$(seq 5001 5008)" "$(cat "$OUT"/submit.*.out | sort -n)"
-same "the record file holds the eight jobs" "$(seq 5001 5008)" "$(tail -n +2 "$JOBS" | cut -f1 | grep '^50')"
 
 # options.tsv: submits that rewrite it with another table while runs check a setting of submit.values against it
 printf '[submit.values]\npartition = "partitions"\n' >"$CONF"
@@ -116,6 +109,8 @@ rm "$CONF"
 printf '[pack]\noptions = "-no-progress -processors 1"\n' >"$CONF"
 mkdir -p "$L/2026-01-05"
 echo "out of 1001" >"$L/2026-01-05/1001.out"
+ended 1001 2026-01-05
+ended 1002 2026-01-06
 SLURM_JOB_ID=9 "$S" pack logs 1001 >/dev/null 2>&1
 mkdir -p "$L/2026-01-06"
 head -c 30000000 /dev/urandom >"$L/2026-01-06/1002.out"
@@ -145,7 +140,7 @@ rm -f "$L"/2026-01.sqfs
 # packer's day and the queue's are already the next one
 mkdir -p "$L/2026-03-31"
 echo "out of 1101" >"$L/2026-03-31/1101.out"
-: >"$STUBS/queue"
+ended 1101 2026-03-31
 midnight() {
   if [ "$RUN" = 1 ]; then
     FAKE_DAY=2026-04-01 SLURM_JOB_ID=9 SLOW_mksquashfs=2 "$S" pack logs 1101 >/dev/null 2>"$OUT/midnight.packer.err"
@@ -166,8 +161,8 @@ same "a submit that waits for the day folders says so" "slurmctl: waiting for $L
 rm "$CONF"
 
 # pack logs, list logs and cat: readers of the day folders while a packer empties and removes them
-: >"$STUBS/queue"
-for d in $(seq -w 1 24); do mkdir -p "$L/2026-02-$d" && echo "log $d" >"$L/2026-02-$d/12$d.out"; done
+table "$STUBS/squeue.db" JobArrayID ArrayJobID JobID SubmitTime STDOUT
+for d in $(seq -w 1 24); do mkdir -p "$L/2026-02-$d" && echo "log $d" >"$L/2026-02-$d/12$d.out"; ended "12$d" "2026-02-$d"; done
 want=$("$S" list logs | cut -f1 | sort)
 days() {
   local out rc
@@ -201,6 +196,7 @@ same "and each task's samples are there" "$(seq 0 7)" "$(cut -f2 <<<"$samples" |
 rm "$CONF"
 day=$(date +%Y-%m-%d)
 mkdir -p "$L/$day"
+stub sacct
 row() { local IFS=$'\t'; printf '%s\n' "$*"; }
 row 7001 7001 COMPLETED 7724 16 1 07:36:47 110G "" "" "" "" "" "" cpu=16,gres/gpu=1,mem=110G,node=1 "$SANDBOX/work" >"$STUBS/sacct.out"
 printf '%s\n' "100	-	n1	0	50	1000	81559" "130	-	n1	0	50	1000	81559" >"$L/$day/7001.gpu.tsv"
@@ -211,40 +207,16 @@ at_once cut 8 usage
 same "eight readers of a sample half written read the samples before it" "$(printf "$old%.0s\n" $(seq 8))" "$(cat "$OUT"/cut.*.out)"
 printf '0\t81559\n' >>"$L/$day/7001.gpu.tsv"
 same "and once it is whole, the sample with it" 20971520000 "$(usage)"
+fake_sacct
 
-# list leftovers, list history and remove leftovers: removals of one set of files at once, and walks over them
-mkdir -p "$HOME/.slurm/log"
-for i in $(seq 1 200); do : >"$HOME/.slurm/log/$i.out"; done
-for i in $(seq 1 20); do printf '{"job_id":"%s","script":"wrap","created":"2026-03-01T09:00:00+03:00"}\n' $((8000 + i)) >"$HOME/.slurm/log/-p$i.slurm.log"; done
-"$S" list history | "$S" add jobs >/dev/null
-"$S" list leftovers >"$OUT/leftovers"
-gone() {
-  local out rc
-  if [ "$RUN" -le 4 ]; then "$S" remove leftovers <"$OUT/leftovers" 2>/dev/null; : >"$OUT/gone.done.$RUN"; return; fi
-  while [ "$(ls "$OUT"/gone.done.* 2>/dev/null | wc -l)" -lt 4 ]; do
-    out=$("$S" list leftovers 2>&1) && rc=0 || rc=$?
-    [ "$rc" = 0 ] && ! grep -vxFf "$OUT/leftovers" <<<"$out" | grep -q . || echo "list leftovers: $rc ${out:0:200}" >&2
-    out=$("$S" list history 2>&1) && rc=0 || rc=$?
-    [ "$rc" = 0 ] && ! grep -v '^80[0-2][0-9]	truba	2026-03-01 09:00	' <<<"$out" | grep -q . || echo "list history: $rc ${out:0:200}" >&2
-  done
-}
-at_once gone 8 gone
-same "four removals at once report each file once, as one after another would" "$(cut -f1,2 "$OUT/leftovers" | sort)" \
-  "$(cat "$OUT"/gone.[1-4].out | sort)"
-same "and remove every file" "" "$(find "$HOME/.slurm" -type f)"
-same "readers of the files they remove exit 0 and print only files there were" "" "$(cat "$OUT"/gone.[5-8].err)"
-
-# pipes: a list that holds the lock of the verb it feeds, shared, while it writes more than a pipe holds; the verb reads
-# all its input before it takes the lock, so the pipe ends; timeout kills the pipe's own process group after 20 s
-piped() { timeout 20 bash -c "$1" _ "$S" "$JOBS" "$L" >/dev/null 2>&1; echo $?; }
-for i in $(seq 1 5000); do printf '{"job_id":"%s","script":"wrap","created":"2026-03-02T09:00:00+03:00"}\n' $((20000 + i)); done >"$HOME/.slurm/log/-big.slurm.log"
-same "list history | add jobs ends while the list holds the record lock" 0 \
-  "$(piped 'flock -s "$2.lock" "$1" list history | "$1" add jobs')"
+# pipes: a list that holds the lock of the verb it feeds while it writes more than a pipe holds; the verb reads all
+# its input before it takes the lock, so the pipe ends; timeout kills the pipe's own process group after 20 s
+piped() { timeout 20 bash -c "$1" _ "$S" "$L" >/dev/null 2>&1; echo $?; }
 mkdir -p "$L/2026-05-04"
-for i in $(seq 1 1500); do : >"$L/2026-05-04/$((30000 + i)).out"; done
+for i in $(seq 1 1500); do : >"$L/2026-05-04/$((30000 + i)).out"; ended $((30000 + i)) 2026-05-04; done
 same "list logs | pack logs ends while the list holds the lock of the day folders" 0 \
-  "$(piped 'flock -s "$3/.days.lock" "$1" list logs --plain | SLURM_JOB_ID=9 "$1" pack logs')"
-printf '5001|FAILED\n' >"$STUBS/sacct.out"
-same "resubmit ends while the list of its ids holds the record lock" 1 \
-  "$(piped 'flock -s "$2.lock" sh -c "echo 5001; seq -f x%g 50000" | "$1" resubmit')"
+  "$(piped 'flock -s "$2/.days.lock" "$1" list logs --plain | SLURM_JOB_ID=9 "$1" pack logs')"
+printf '5001\t5001\tFAILED\t2026-05-04T10:00:00\tj\t%s\tsbatch --wrap=true\n' "$work" >>"$STUBS/sacct.db"
+same "resubmit ends while the list of its ids holds the lock of the day folders" 1 \
+  "$(piped 'flock "$2/.days.lock" sh -c "echo 5001; seq -f x%g 50000" | "$1" resubmit')"
 finish

@@ -1,6 +1,6 @@
 .\" Template of slurmctl.1: `make man` fills in the commands and options from lib/spec.tsv and the settings from
 .\" lib/defaults.toml.
-.TH SLURMCTL 1 2026-12-05 "slurmctl" "User Commands"
+.TH SLURMCTL 1 2026-12-13 "slurmctl" "User Commands"
 .SH NAME
 slurmctl \- submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs
 .SH SYNOPSIS
@@ -10,8 +10,17 @@ slurmctl \- submit Slurm jobs with their git commit, and list and act on jobs, n
 .B slurmctl
 submits jobs with
 .BR sbatch ,
-records each one with the git commit, branch and remote of the folder it was submitted from, and lists jobs,
+the git commit, branch and remote of the folder it was submitted from in the job's comment, and lists jobs,
 tasks, nodes, partitions, accounts and logs as records that its write commands read back.
+It keeps no record of its own: it reads every job from
+.BR squeue ,
+.BR sacct ,
+.B scontrol
+and
+.BR sstat ,
+so that a job submitted with
+.B sbatch
+itself is listed, resubmitted and has its logs found like one it submitted.
 .PP
 A
 .B list
@@ -22,30 +31,32 @@ Backslash, tab, newline, carriage return and other control bytes in a field are 
 \fB\e\e\fR, \fB\et\fR, \fB\en\fR, \fB\er\fR and \fB\ex\fINN\fR.
 Messages go to standard error.
 .PP
-A write command (\fBcancel\fR, \fBresubmit\fR, \fBupdate\fR, \fBadd jobs\fR, \fBpack logs\fR,
-\fBremove leftovers\fR) acts on the ids given as arguments, or, given none, on the first field of each record
-on standard input; with neither it does nothing.
+A write command (\fBcancel\fR, \fBresubmit\fR, \fBupdate\fR, \fBpack logs\fR) acts on the ids given as
+arguments, or, given none, on the first field of each record on standard input; with neither it does nothing.
 It prints the records it acted on: \fBcancel\fR the ids it passed to \fBscancel\fR, \fBresubmit\fR the new job
-ids, \fBupdate\fR the settings it changed, \fBadd jobs\fR the records it added, \fBpack logs\fR each log and
-its image, \fBremove leftovers\fR each path and its kind.
+ids, \fBupdate\fR the settings it changed, \fBpack logs\fR each log and its image.
 With \fB\-n\fR it prints what it would do and changes nothing.
 .PP
 Runs at once end as the same runs one after another.
-A run that adds to the record file holds the lock beside it, and a submit holds the lock of the day folders from
-making its folder until its job is recorded; a run that must wait for another says so on standard error, as
-\fBslurmctl: waiting for\fR \fIPATH\fR.
-The record file, options.tsv and the month images are replaced whole, so that a reader sees each before or after a
-change, and a log or file that another run moves or removes while a command reads is read where it went or left
-out.
+A submit holds the lock of the day folders from making its folder until its job is queued; a run that must wait
+for another says so on standard error, as \fBslurmctl: waiting for\fR \fIPATH\fR.
+options.tsv and the images of the logs are replaced whole, so that a reader sees each before or after a change,
+and a log or file that another run moves or removes while a command reads is read where it went or left out.
 .PP
 .B resubmit
-\fIID\fR submits the recorded words of a job again from its working folder; for an array job it sets
+\fIID\fR submits a job again from its working folder with the words of the submit line accounting keeps: its
+options but \fB\-\-parsable\fR, \fB\-\-array\fR, \fB\-\-chdir\fR and the logs of a day folder, its comment but
+the items \fBsubmit\fR writes, and its script and arguments or its job text; for an array job it sets
 \fB\-\-array\fR to the tasks in the states of \fBjobs.resubmit\fR, and \fIID\fR_\fITASK\fR submits that task.
-A job the record file lacks cannot be resubmitted.
+Slurm keeps a submit line as its words joined by spaces: the job text of \fB\-\-wrap\fR, of \fB\-\-\fR \fICMD\fR
+and of lines comes back whole, a value before it comes back with its words joined by single spaces, and one with
+a blank before a script does not come back.
+A job accounting lacks cannot be resubmitted.
 Times in records are \fIYYYY\-MM\-DD HH:MM\fR in local time.
 .PP
 The project of a command is the git top level of the current folder, or the current folder outside a
 repository; \fB\-C\fR \fIDIR\fR runs the command in \fIDIR\fR.
+The project of a job is the \fBproject\fR item of its comment, else its working folder and the project it is in.
 .PP
 Each \fBlist\fR \fIKIND\fR keeps the records it printed in the cache folder as \fIKIND\fR.tsv, \fBlist nodes\fR
 only when it lists every node, and \fBsubmit\fR keeps the options of \fBsbatch \-\-help\fR there as options.tsv.
@@ -59,9 +70,8 @@ A setting of the user that the defaults lack, an unknown command, kind or option
 value of \fBupdate\fR that the lists of those kinds lack (see \fBsubmit.values\fR and \fBupdate.values\fR), and a
 \fIKEY\fR of \fBupdate\fR outside \fBupdate.keys\fR exit with status 2 before anything is done.
 The lists are read from the cache; a value the cache lacks runs the list once more before it counts as wrong.
-An id or name argument that matches nothing (a job the queue, accounting or the record file lacks, a node, an
-account, a log, a leftover) exits with status 1 while the other arguments still act; a filter that leaves
-nothing is an empty answer.
+An id or name argument that matches nothing (a job the queue and accounting lack, a node, an account, a log)
+exits with status 1 while the other arguments still act; a filter that leaves nothing is an empty answer.
 .SS Submitting
 .B submit
 passes every option to
@@ -85,19 +95,46 @@ Unless the options or the script's \fB#SBATCH\fR lines name an output or error f
 the subfolder of \fBlogs.dir\fR named for the day of submission.
 When \fBlogs.gpu_seconds\fR is set, a \fB\-\-\fR job also appends a GPU sample to \fI<job>.gpu.tsv\fR
 beside them, each task of an array to \fI<job>_<task>.gpu.tsv\fR.
+A job named for its command has each blank of the command's name as \fB_\fR.
 .B submit
-prints the job id and adds the job to the record file.
+prints the job id.
+.SS Comment
+The comment of a job \fBsubmit\fR sends holds the items \fBcommit\fR, \fBbranch\fR, \fBremote\fR (of
+\fBorigin\fR) and \fBproject\fR of the folder it was submitted from, those git knows, then the items of
+\fB\-\-comment\fR on the command line or else in the script's \fB#SBATCH\fR lines, such as a row or run id; an
+item of the user replaces the one of \fBsubmit\fR with its key.
+Items are \fIKEY\fR=\fIVALUE\fR or text, separated by commas; in an item, a blank, a control byte, a comma and a
+\fB%\fR that starts no \fB%\fR\fIXX\fR are written \fB%\fR\fIXX\fR, the byte in hexadecimal.
+Accounting keeps the comment where \fBAccountingStoreFlags\fR holds \fBjob_comment\fR; elsewhere
+.B slurmctl
+reads it from the \fB\-\-comment\fR word of the submit line, which accounting always keeps.
 .SS Logs
-Plain logs stay in their day folder until
+.BR "list logs" ,
+.B cat
+and
 .B pack logs
-folds the logs of ended jobs into one squashfs image per month, \fI<YYYY\-MM>.sqfs\fR in \fBlogs.dir\fR, and
-removes the plain files it packed.
+find the out and err of a job where Slurm says they are: for a job of the queue, the patterns \fBsqueue\fR holds;
+for an ended one, those accounting holds from Slurm 23.11 on, else the \fB\-\-output\fR and \fB\-\-error\fR of its
+submit line, then of the \fB#SBATCH\fR lines of its script, else Slurm's \fIslurm\-%j.out\fR, or
+\fIslurm\-%A_%a.out\fR for an array; the err is the out when the job names no err.
+The specifiers \fB%j\fR, \fB%A\fR, \fB%a\fR, \fB%b\fR, \fB%x\fR, \fB%u\fR, \fB%N\fR (the first node) and
+\fB%%\fR are filled in, and a file name with another one matches what Slurm wrote in its place.
+A pending job has no logs yet.
+.PP
+.B pack logs
+folds the files of the day folders of \fBlogs.dir\fR named for its jobs, their logs and GPU samples, into one
+squashfs image per month, \fI<YYYY\-MM>.sqfs\fR in \fBlogs.dir\fR, or per ISO week, \fI<YYYY>\-W<WW>.sqfs\fR, with
+\fB\-\-period week\fR or \fBpack.period\fR: each file into the image of its day folder, as \fIDAY\fR/\fINAME\fR,
+or \fIDAY\fR_\fIN\fR/\fINAME\fR for a day folder packed into the image once more; then it removes the files it
+packed.
+A log outside the day folders, such as one in a project folder, stays as it is, and a job whose plain logs are all
+there is left out without an error.
+A job of the queue keeps its files.
 Outside a Slurm job it submits a job named \fBpack.name\fR with \fB\-\-dependency=singleton\fR that runs
-\fBpack logs\fR with the job ids of its input, so that one packer at a time writes the images and none runs on
-a login node; inside the job it holds a lock in \fBlogs.dir\fR while it appends to a copy of each image, which
-then takes the image's place, and then deletes the oldest whole images beyond \fBlogs.keep_months\fR months or
-\fBlogs.keep_logs\fR logs.
-A log goes into the image of the month its job was submitted in, once the job has left the queue.
+\fBpack logs\fR with the period and the job ids of its input, so that one packer at a time writes the images and
+none runs on a login node; inside the job it holds a lock in \fBlogs.dir\fR while it appends to a copy of each
+image, which then takes the image's place, and then deletes the oldest whole images beyond \fBlogs.keep_months\fR
+months or \fBlogs.keep_logs\fR logs.
 An emptied day folder goes unless it is today, or a job in the queue was submitted that day or logs into it.
 .B cat
 prints plain logs and extracts packed ones with
@@ -110,13 +147,14 @@ prints plain logs and extracts packed ones with
 .TP
 .B list jobs
 id, state, tasks (completed/running/pending/failed/total of an array, \fB\-\fR for a single job), name,
-partition, submitted, start, elapsed time, nodes, pending reason, commit, command.
+partition, submitted, start, elapsed time, nodes, pending reason, commit (ten characters of the \fBcommit\fR
+item of the comment), command (the submit line accounting keeps, else the command \fBsqueue\fR holds), comment
+(as Slurm holds it).
 The start is the time a job started, or for a pending job the time \fBsqueue\fR expects it to start, the
 earliest of its tasks; \fB\-\fR when unknown.
 An array job is running while a task runs, pending while one waits, and else failed when one failed.
-Without ids, the jobs of the project, recorded from it or with their working folder in it, that the queue
-holds or that accounting holds since \fB\-\-since\fR or \fBjobs.since\fR, and the jobs recorded since then that
-neither holds, with state \fB\-\fR; with \fB\-\-all\fR, those of every project.
+Without ids, the jobs of the project that the queue holds or that accounting holds since \fB\-\-since\fR or
+\fBjobs.since\fR; with \fB\-\-all\fR, those of every project.
 .TP
 .B list tasks
 id (\fIJOB\fR_\fITASK\fR, or \fIJOB\fR for a single job), state, start, elapsed time, nodes, pending reason, exit
@@ -187,18 +225,12 @@ the QOS and the partition's QOS, counted as Slurm counts them, each array task a
 The id \fICLUSTER\fR has the limit \fBMaxArraySize\fR, one more than the largest array index the cluster takes.
 .TP
 .B list logs
-id (the file name), plain or packed, size, modified, path (for a packed log \fIIMAGE\fR:\fIPATH\fR).
-.TP
-.B list leftovers
-path, kind (log, gpu, wrapper or history), size, modified: the job logs, GPU samples, GPU wrapper scripts and
-history files in the folders of \fBlogs.legacy\fR.
-.B remove leftovers
-removes only these, and a history file only once the record file holds its jobs.
-.TP
-.B list history
-the jobs of the history files in the folders of \fBlogs.legacy\fR, as the record file keeps them;
-.B add jobs
-reads them.
+id (\fIJOB\fR.out, \fIJOB\fR_\fITASK\fR.err: the task and the stream), plain or packed, size, modified, path
+(for a packed log \fIIMAGE\fR:\fIENTRY\fR); a file the out and err share once, as the out.
+Without ids, the logs of the started tasks of the jobs \fBlist jobs\fR selects by \fB\-\-all\fR and
+\fB\-\-since\fR.
+.B cat
+\fIID\fR also prints a file of the day folders or images named for \fIID\fR, such as \fI<job>.gpu.tsv\fR.
 .TP
 .B list config
 key, value, origin.
@@ -218,26 +250,19 @@ value.
 .SH ENVIRONMENT
 .TP
 .B SLURMCTL_CONFIG_DIR\fR, \fBSLURMCTL_DATA_DIR\fR, \fBSLURMCTL_STATE_DIR\fR, \fBSLURMCTL_CACHE_DIR
-The folders of the settings for every machine, of this machine's settings, of the record file and logs, and of
-what completion reads; else \fI$XDG_CONFIG_HOME/slurmctl\fR, \fI$XDG_DATA_HOME/slurmctl\fR,
+The folders of the settings for every machine, of this machine's settings, of the logs, and of what completion
+reads; else \fI$XDG_CONFIG_HOME/slurmctl\fR, \fI$XDG_DATA_HOME/slurmctl\fR,
 \fI$XDG_STATE_HOME/slurmctl\fR and \fI$XDG_CACHE_HOME/slurmctl\fR, else the XDG defaults.
 .TP
 .B NO_COLOR
 When set, a terminal gets no colors.
 .SH FILES
 .TP
-.I $SLURMCTL_STATE_DIR/.jobs.tsv
-The record file: id, cluster, submitted, project, working folder, commit, branch, remote, output and error
-paths, and the submit arguments of each job, with a header line, sorted by id.
-.TP
-.I $SLURMCTL_STATE_DIR/.jobs.tsv.lock
-The lock of the record file.
-.TP
 .I logs.dir/<YYYY\-MM\-DD>/
 The plain logs of the jobs submitted that day.
 .TP
-.I logs.dir/<YYYY\-MM>.sqfs
-The packed logs of one month.
+.I logs.dir/<YYYY\-MM>.sqfs\fR, \fIlogs.dir/<YYYY>\-W<WW>.sqfs
+The packed files of the day folders of one month or ISO week, each at \fI<YYYY\-MM\-DD>/<name>\fR.
 .TP
 .I logs.dir/.lock\fR, \fIlogs.dir/.days.lock
 The locks of the packer and of the day folders.
@@ -273,8 +298,14 @@ CPU, memory, disk and GPU use of a running job, with its flags.
 .B slurmctl list nodes \-\-partition gpu \-\-state idle,mixed
 The nodes of a partition that take jobs, with their free resources.
 .TP
-.B slurmctl list logs \-\-plain | slurmctl pack logs
-Fold the plain logs of ended jobs into the month images, as a job.
+.B slurmctl submit \-\-comment=row=r12 \-\- python train.py
+Submit a job with a row id beside its commit in its comment.
+.TP
+.B slurmctl list jobs \-\-all | awk \-F'\et' '$13 ~ /(^|,)row=r12(,|$)/'
+The jobs of that row, also those submitted with \fBsbatch \-\-comment=row=r12\fR itself.
+.TP
+.B slurmctl list logs \-\-plain | slurmctl pack logs \-\-period week
+Fold the plain logs of ended jobs into the week images, as a job.
 .TP
 .B slurmctl cat 1234_7.err
 Print the error log of task 7.

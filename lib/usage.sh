@@ -24,27 +24,20 @@ gpu_series() {
 
 cmd_list_usage() {
   parse_args "list usage" "$@"
-  local root acct running a since job rows
-  local -a q=(sacct -n -P "--delimiter=$TAB" -o JobID,JobIDRaw,State,ElapsedRaw,AllocCPUS,NNodes,TotalCPU,ReqMem,MaxRSS,AveRSS,TRESUsageInTot,TRESUsageOutTot,TRESUsageInAve,TRESUsageInMax,AllocTRES,WorkDir)
+  local root acct running a job rows
   root=$(project_root)
-  if [ ${#ARGS[@]} -gt 0 ]; then
-    for a in "${ARGS[@]}"; do valid_id "$a" || usage_error "list usage: not a job id: $a"; done
-    q+=(-j "$(printf '%s\n' "${ARGS[@]}" | sed 's/_.*//' | sort -un | paste -sd,)")
-  else
-    since=$(date -d "$(conf jobs.since)" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) || usage_error "list usage: jobs.since is not a date"
-    q+=(-u "$USER" -S "$since")
-  fi
-  acct=$("${q[@]}") || die "list usage: sacct failed"
-  # the allocations of the ids, or of this project, with their steps
-  acct=$({ jobs_records | sed 's/^/R\t/'; [ -z "$acct" ] || sed 's/^/A\t/' <<<"$acct"; } |
-    ROOT=$root REC_ROOT=$(tsv_esc "$root") awk -F'\t' -v ids="${ARGS[*]-}" '
-    # the path of this project, and that path as the record file holds it, escaped
-    BEGIN { root = ENVIRON["ROOT"]; rec_root = ENVIRON["REC_ROOT"]
+  for a in ${ARGS[@]+"${ARGS[@]}"}; do valid_id "$a" || usage_error "list usage: not a job id: $a"; done
+  acct_jobs "list usage" ${ARGS[@]+"${ARGS[@]}"}
+  acct=$(sacct -n -P "--delimiter=$TAB" "${ACCT[@]}" -o JobID,JobIDRaw,State,ElapsedRaw,AllocCPUS,NNodes,TotalCPU,ReqMem,MaxRSS,AveRSS,TRESUsageInTot,TRESUsageOutTot,TRESUsageInAve,TRESUsageInMax,AllocTRES,WorkDir,Comment,SubmitLine \
+    </dev/null | sacct_join) || die "list usage: sacct failed"
+  # the allocations of the ids, or of this project by the project of their comment or their working folder, with steps
+  acct=$([ -z "$acct" ] || sed 's/^/A\t/' <<<"$acct" | ROOT=$root LC_ALL=C awk -F'\t' -v ids="${ARGS[*]-}" "$AWK_COMMENT"'
+    BEGIN { root = ENVIRON["ROOT"]
             n = split(ids, a, " "); for (i = 1; i <= n; i++) if (a[i] ~ /_/) task[a[i]] = 1; else job[a[i]] = 1 }
-    $1 == "R" { proj[$2] = $5; next }
     { alloc = $2; sub(/\..*/, "", alloc); master = alloc; sub(/_.*/, "", master)
       if (n) { if (!(master in job) && !(alloc in task)) next }
-      else { if (!(alloc in sel)) sel[alloc] = (proj[master] "" == rec_root "" || $17 "" == root "" || index($17, root "/") == 1); if (!sel[alloc]) next }
+      else if (!(alloc in sel)) { line = $19; for (i = 20; i <= NF; i++) line = line "\t" $i; sel[alloc] = mine(job_comment($18, line), $17, root) }
+      if (!n && !sel[alloc]) next
       print substr($0, 3) }')
   [ -n "$acct" ] || return 0
   # KEY RAW NODES GPUS of each running allocation

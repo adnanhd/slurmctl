@@ -6,8 +6,6 @@ CONFIG_DIR=${SLURMCTL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/slurmctl}
 DATA_DIR=${SLURMCTL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/slurmctl}
 STATE_DIR=${SLURMCTL_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/slurmctl}
 CACHE_DIR=${SLURMCTL_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/slurmctl}
-JOBS=$STATE_DIR/.jobs.tsv
-JOBS_HEADER=$'id\tcluster\tsubmitted\tproject\tworkdir\tcommit\tbranch\tremote\tout\terr\targv'
 TAB=$'\t'
 DRY=0
 declare -A CONF=() ORIGIN=() DEF=() OPT=()
@@ -58,12 +56,12 @@ check_setting() {
     submit.values.* | update.values.*)
       opt=${k#*.values.}
       if [[ $k == update.* ]]; then
-        conf_list update.keys | grep -qxF -- "$opt" || usage_error "$at: $opt is not in update.keys$(conf_list update.keys | nearest "$opt")"
+        conf_list update.keys | grep -xF -- "$opt" >/dev/null || usage_error "$at: $opt is not in update.keys$(conf_list update.keys | nearest "$opt")"
       elif [ -s "$CACHE_DIR/options.tsv" ]; then
-        cached options | sed -n 's/^--//p' | grep -qxF -- "$opt" ||
+        cached options | sed -n 's/^--//p' | grep -xF -- "$opt" >/dev/null ||
           usage_error "$at: the batch command has no --$opt$(cached options | sed -n 's/^--//p' | nearest "$opt")"
       fi
-      list_kinds | grep -qxF -- "$v" || usage_error "$at: no list $v$(list_kinds | nearest "$v")" ;;
+      list_kinds | grep -xF -- "$v" >/dev/null || usage_error "$at: no list $v$(list_kinds | nearest "$v")" ;;
     *)
       [ -n "${DEF[$k]+set}" ] || usage_error "$at: no such setting$(printf '%s\n' "${!DEF[@]}" | nearest "$k")"
       [[ ! ${DEF[$k]} =~ ^[0-9.]+$ ]] || [[ $v =~ ^([0-9]+(\.[0-9]*)?)?$ ]] || usage_error "$at: not a number: $v" ;;
@@ -242,9 +240,6 @@ record() {
   printf '%s\n' "$out"
 }
 
-# split_record RECORD: FIELDS, the fields of a record, empty ones kept and still escaped
-split_record() { IFS=$'\x1f' read -r -a FIELDS <<<"${1//$TAB/$'\x1f'}"; }
-
 # shq WORD...: the words quoted for sh and joined by spaces; unshq reads them back
 shq() {
   local w out= sep=
@@ -290,11 +285,6 @@ valid_id() { [[ $1 =~ ^[0-9]+(_([0-9]+|\[[0-9,%-]+\]))?$ ]]; }
 
 project_root() { git rev-parse --show-toplevel 2>/dev/null || pwd -P; }
 
-cluster_name() {
-  [ -n "${CLUSTER-}" ] || CLUSTER=$(scontrol show config 2>/dev/null | awk '$1 == "ClusterName" { print $3; exit }')
-  printf '%s' "$CLUSTER"
-}
-
 # state_words STATES: the Slurm states of comma-separated state names and groups of the jobs settings, comma-separated
 state_words() {
   local s out= group rest=$1,
@@ -319,36 +309,68 @@ hold() {
   flock -n "$mode" "$HELD" || { say "waiting for $2"; flock "$mode" "$HELD"; }
 }
 
-# jobs_records: the records of the record file, without its header
-jobs_records() { [ -f "$JOBS" ] && tail -n +2 "$JOBS" || true; }
+# AWK_COMMENT: awk functions on a job's comment, KEY=VALUE or TEXT items joined by commas, a blank, control byte, comma
+# or % that starts no %XX written %XX: pdec(S) undoes %XX; cget(C, KEY), the first KEY of C; job_comment(C, LINE), C,
+# else the --comment of the submit line; mine(C, DIR, ROOT), whether C names the project ROOT or DIR is ROOT or in it
+AWK_COMMENT='
+function pdec(s,    out, i, h) {
+    while ((i = index(s, "%")) > 0) {
+        h = tolower(substr(s, i + 1, 2))
+        if (h !~ /^[0-9a-f][0-9a-f]$/) { out = out substr(s, 1, i); s = substr(s, i + 1); continue }
+        out = out substr(s, 1, i - 1) sprintf("%c", (index("0123456789abcdef", substr(h, 1, 1)) - 1) * 16 + index("0123456789abcdef", substr(h, 2, 1)) - 1); s = substr(s, i + 3)
+    }
+    return out s
+}
+function cget(c, key,    n, i, it) {
+    n = split(c, it, ",")
+    for (i = 1; i <= n; i++) if (index(it[i], key "=") == 1) return pdec(substr(it[i], length(key) + 2))
+    return ""
+}
+function job_comment(c, line,    i) {
+    if (c != "" && c != "(null)") return c
+    line = " " line
+    if ((i = index(line, " --comment=")) > 0) line = substr(line, i + 11)
+    else if ((i = index(line, " --comment ")) > 0) { line = substr(line, i + 11); sub(/^ +/, "", line) }
+    else return ""
+    sub(/[ \t\n\037].*/, "", line)
+    return line
+}
+function mine(c, dir, root,    p) {
+    p = cget(c, "project")
+    return (p != "" && p "" == root "") || dir "" == root "" || index(dir, root "/") == 1
+}'
 
-# jobs_new: the records on stdin of jobs the record file lacks, each once
-jobs_new() {
-  JOBS=$JOBS awk -F'\t' '
-    BEGIN { jobs = ENVIRON["JOBS"]; while ((getline l < jobs) > 0) { split(l, f, "\t"); have[f[1] "\t" f[2]] = 1 } }
-    !(($1 "\t" $2) in have) && !seen[$1 "\t" $2]++'
+# submit_comment GIVEN ROOT: the comment of a job of the project ROOT: its commit, branch, remote and project, each
+# unless an item of GIVEN, the comment the user gave, names it, then the items of GIVEN
+submit_comment() {
+  local commit branch remote
+  commit=$(git -C "$2" rev-parse HEAD 2>/dev/null) || commit=
+  branch=$(git -C "$2" branch --show-current 2>/dev/null) || branch=
+  remote=$(git -C "$2" remote get-url origin 2>/dev/null) || remote=
+  GIVEN=$1 COMMIT=$commit BRANCH=$branch REMOTE=$remote PROJECT=$2 LC_ALL=C awk '
+    function enc(s,    out, i, c) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        out = out (ord[c] <= 32 || ord[c] == 127 || c == "," || (c == "%" && substr(s, i + 1, 2) !~ /^[0-9A-Fa-f][0-9A-Fa-f]$/) ? sprintf("%%%02X", ord[c]) : c)
+      }
+      return out
+    }
+    BEGIN {
+      for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i
+      n = split(ENVIRON["GIVEN"], it, ",")
+      for (i = 1; i <= n; i++)
+        if (match(it[i], /^[A-Za-z_][A-Za-z0-9_.-]*=/)) { k = substr(it[i], 1, RLENGTH - 1); given[k] = 1; rest[++m] = k "=" enc(substr(it[i], RLENGTH + 1)) }
+        else if (it[i] != "") rest[++m] = enc(it[i])
+      n = split("commit branch remote project", keys, " ")
+      for (i = 1; i <= n; i++) if (!(keys[i] in given) && ENVIRON[toupper(keys[i])] != "") out = out (out == "" ? "" : ",") keys[i] "=" enc(ENVIRON[toupper(keys[i])])
+      for (i = 1; i <= m; i++) out = out (out == "" ? "" : ",") rest[i]
+      printf "%s", out
+    }'
 }
 
-# jobs_add: merge the records on stdin of jobs the record file lacks into it, sorted by id, and print them; the lock
-# holds from the read to the write, and the file is replaced whole
-jobs_add() {
-  local tmp new fd
-  mkdir -p "$STATE_DIR"
-  # the lock lives beside the record file, on the filesystem the login nodes share
-  hold "$JOBS.lock" "$JOBS"
-  fd=$HELD
-  new=$(jobs_new)
-  if [ -n "$new" ]; then
-    tmp=$(mktemp "$JOBS.XXXXXX")
-    if { printf '%s\n' "$JOBS_HEADER"; { jobs_records; printf '%s\n' "$new"; } | sort -s -u -t $'\t' -k1,1n -k2,2; } >"$tmp"; then
-      mv "$tmp" "$JOBS"
-    else
-      rm -f "$tmp"
-      die "cannot write $JOBS"
-    fi
-    printf '%s\n' "$new"
-  fi
-  exec {fd}>&-
+# sacct_join: the records sacct -P prints on stdin, a newline in the last field, the submit line, joined as a byte \037
+sacct_join() {
+  awk 'NR > 1 && $0 !~ /^[0-9]+([_+.][^\t ]*)?\t/ { r = r "\037" $0; next } { if (NR > 1) print r; r = $0 } END { if (NR) print r }'
 }
 
 # spec_options COMMAND: SPELLING TAB NAME TAB TAKES_VALUE for each option the command's synopsis lists
@@ -560,7 +582,6 @@ complete_words() {
   case $key in
     "list nodes") complete_values NODE "$cur" ;;
     "list allocation") complete_values ACCOUNT "$cur" ;;
-    "remove leftovers") cached leftovers | complete_filter "$cur" ;;
     "list logs" | "pack logs") complete_values LOG "$cur" ;;
     cat) { complete_values ID "$cur"; complete_values LOG "$cur"; } ;;
     update)
@@ -583,6 +604,7 @@ complete_values() {
   case $1 in
     DIR | PATH) return 3 ;;
     STATE) { conf_list jobs.ended; conf_list jobs.active; printf '%s\n' active ended failed; } | sort -u ;;
+    PERIOD) printf '%s\n' month week ;;
     NODESTATE) cached nodes 3 | sed 's/[^a-z]*$//' | sort -u ;;
     PART) cached partitions ;;
     ACCOUNT) cached accounts ;;
@@ -617,7 +639,7 @@ cmd_list_config() {
 }
 
 # Old command names and the commands that replaced them, for the error a caller of an old name gets.
-REPLACED="history:list jobs|status:list jobs ID, list usage ID|util:list usage ID|nodes:list nodes|info:list nodes|jobs:list jobs|usage:list allocation|tail:cat ID|head:cat ID|less:cat ID|watch:cat -f ID|errors:cat ID.err|clean:list leftovers|clear:list leftovers|pop:list jobs|health:list config|throttle:update ID ArrayTaskThrottle=N"
+REPLACED="history:list jobs|status:list jobs ID, list usage ID|util:list usage ID|nodes:list nodes|info:list nodes|jobs:list jobs|usage:list allocation|tail:cat ID|head:cat ID|less:cat ID|watch:cat -f ID|errors:cat ID.err|pop:list jobs|health:list config|throttle:update ID ArrayTaskThrottle=N"
 
 # command_key VERB [KIND]: the spec's name of the command, VERB KIND or VERB; nothing when there is none
 command_key() {
