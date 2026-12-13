@@ -34,6 +34,7 @@ printf '[nodes]\nfree_states = "idle"\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml
 same "nodes.free_states sets the states whose resources count as free" "0" "$("$S" list nodes kolyoz1 | cut -f4)"
 rm "$XDG_CONFIG_HOME/slurmctl/config.toml"
 same "list partitions prints sinfo's summary per partition" "gpu	up	3-00:00:00	37/16/6/59	1792/1552/432/3776" "$("$S" list partitions)"
+same "list partitions and list nodes show hidden partitions too (sinfo -a)" "0" "$(grep '^sinfo' "$STUB_LOG" | grep -vc -- " -a ")"
 
 cat >"$SANDBOX/bin/sacctmgr" <<'EOF'
 #!/usr/bin/env bash

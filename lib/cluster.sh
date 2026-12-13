@@ -18,7 +18,7 @@ cmd_list_nodes() {
   ARGS=(${keep[@]+"${keep[@]}"})
   {
     scontrol show node -o | sed 's/^/S\t/' || say "scontrol failed; resources are missing"
-    sinfo -N -h -o '%N|%P|%T|%E' ${part[@]+"${part[@]}"} | sed 's/^/I\t/'
+    sinfo -a -N -h -o '%N|%P|%T|%E' ${part[@]+"${part[@]}"} | sed 's/^/I\t/'
   } | FREE=",$(conf nodes.free_states)," STATES=${OPT[state]-} NODES=${ARGS[*]-} awk -F'\t' -v OFS='\t' '
     function tres(s, key,   n, i, kv) { n = split(s, kv, ","); for (i = 1; i <= n; i++) if (index(kv[i], key "=") == 1) return substr(kv[i], length(key) + 2); return 0 }
     function dash(s) { return s == "" ? "-" : s }
@@ -56,7 +56,7 @@ cmd_list_nodes() {
 
 cmd_list_partitions() {
   parse_args "list partitions" "$@"
-  sinfo -h -s -o '%R|%a|%l|%F|%C' | tr '|' '\t' | sort -t "$TAB" -k1,1 |
+  sinfo -a -h -s -o '%R|%a|%l|%F|%C' | tr '|' '\t' | sort -t "$TAB" -k1,1 |
     output PARTITION AVAIL TIMELIMIT NODES_A/I/O/T CPUS_A/I/O/T
 }
 
