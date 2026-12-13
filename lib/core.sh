@@ -301,12 +301,15 @@ state_words() {
 # state_regex STATES: an anchored regex for the state_words of STATES
 state_regex() { local w; w=$(state_words "$1"); printf '^(%s)' "${w//,/|}"; }
 
-# hold LOCK WHAT [-s]: the lock file LOCK on a new descriptor HELD, shared with -s; a run that must wait for another
-# says first that it waits for WHAT
+# hold LOCK WHAT [-s]: the lock file LOCK on a new descriptor HELD, open for reading and writing as NFS needs for a
+# shared and an exclusive lock, shared with -s; a run that must wait for another says first that it waits for WHAT,
+# and a lock flock cannot take ends the run
 hold() {
-  local mode=${3:--x}
-  exec {HELD}>>"$1"
-  flock -n "$mode" "$HELD" || { say "waiting for $2"; flock "$mode" "$HELD"; }
+  local mode=${3:--x} rc=0
+  exec {HELD}<>"$1"
+  flock -n "$mode" "$HELD" || rc=$?
+  [ $rc != 1 ] || { say "waiting for $2"; rc=0; flock "$mode" "$HELD" || rc=$?; }
+  [ $rc = 0 ] || die "cannot lock $1"
 }
 
 # AWK_COMMENT: awk functions on a job's comment, KEY=VALUE or TEXT items joined by commas, a blank, control byte, comma
