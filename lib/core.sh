@@ -6,7 +6,7 @@ CONFIG_DIR=${SLURMCTL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/slurmctl}
 DATA_DIR=${SLURMCTL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/slurmctl}
 STATE_DIR=${SLURMCTL_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/slurmctl}
 if [ -n "${SLURMCTL_CACHE_DIR:-}" ]; then CACHE_DIR=$SLURMCTL_CACHE_DIR CACHE_ORIGIN=SLURMCTL_CACHE_DIR
-elif [[ ${RDM_CACHE_HOME-} == /* ]]; then CACHE_DIR=$RDM_CACHE_HOME/slurmctl CACHE_ORIGIN=rdm
+elif [[ ${SDMR_CACHE_HOME-} == /* ]]; then CACHE_DIR=$SDMR_CACHE_HOME/slurmctl CACHE_ORIGIN=sdmr
 else CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/slurmctl CACHE_ORIGIN=; fi
 TAB=$'\t'
 DRY=0
