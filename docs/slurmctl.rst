@@ -463,7 +463,12 @@ ENVIRONMENT
 **SLURMCTL_CONFIG_DIR, SLURMCTL_DATA_DIR, SLURMCTL_STATE_DIR, SLURMCTL_CACHE_DIR**
    The folders of the settings for every machine, of this machine's settings, of the logs, and of what completion
    reads; else *$XDG_CONFIG_HOME/slurmctl*, *$XDG_DATA_HOME/slurmctl*, *$XDG_STATE_HOME/slurmctl* and
-   *$XDG_CACHE_HOME/slurmctl*, else the XDG defaults.
+   *$XDG_CACHE_HOME/slurmctl*, else the XDG defaults. The cache folder is *$RDM_CACHE_HOME/slurmctl* before the
+   XDG one when RDM_CACHE_HOME is an absolute path, and **list config** shows it with the origin *rdm*.
+
+**RDM_CACHE_HOME**
+   The base of the cache folder of every rdm tool, *slurmctl* below it; a relative path is ignored. It stands after
+   SLURMCTL_CACHE_DIR and before XDG_CACHE_HOME.
 
 **NO_COLOR**
    When set, a terminal gets no colors.

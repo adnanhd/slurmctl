@@ -689,7 +689,16 @@ SLURMCTL_CACHE_DIR</strong></dt>
 settings, of the logs, and of what completion reads; else
 <em>$XDG_CONFIG_HOME/slurmctl</em>, <em>$XDG_DATA_HOME/slurmctl</em>,
 <em>$XDG_STATE_HOME/slurmctl</em> and <em>$XDG_CACHE_HOME/slurmctl</em>,
-else the XDG defaults.</p>
+else the XDG defaults. The cache folder is
+<em>$RDM_CACHE_HOME/slurmctl</em> before the XDG one when RDM_CACHE_HOME
+is an absolute path, and <strong>list config</strong> shows it with the
+origin <em>rdm</em>.</p>
+</dd>
+<dt><strong>RDM_CACHE_HOME</strong></dt>
+<dd>
+<p>The base of the cache folder of every rdm tool, <em>slurmctl</em>
+below it; a relative path is ignored. It stands after SLURMCTL_CACHE_DIR
+and before XDG_CACHE_HOME.</p>
 </dd>
 <dt><strong>NO_COLOR</strong></dt>
 <dd>
