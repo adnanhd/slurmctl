@@ -172,6 +172,17 @@ same "list tasks ID_TASK keeps that task" "4242_1	FAILED	$today 10:01	00:02:00	n
 same "an ended task shows its end, a running or pending one -" "$today 10:05|-|-" \
   "$(grep -e '^4242_0' -e '^4242_2' -e '^4242_3' <<<"$tasks" | cut -f8 | paste -sd'|')"
 
+# a date date(1) cannot read is a usage error that names it, from --since and from jobs.since, on every list that reads it
+mkdir "$SANDBOX/cfg" && printf '[jobs]\nsince = "not a day"\n' >"$SANDBOX/cfg/config.toml"
+for cmd in "list jobs" "list logs"; do
+  err=$("$S" $cmd --since 'last blue moon' 2>&1 >/dev/null) && rc=0 || rc=$?
+  same "$cmd --since names a bad date and exits 2" "2 slurmctl: $cmd: not a date: last blue moon" "$rc $err"
+done
+for cmd in "list jobs" "list tasks" "list usage" "list logs"; do
+  err=$(SLURMCTL_CONFIG_DIR=$SANDBOX/cfg "$S" $cmd 2>&1 >/dev/null) && rc=0 || rc=$?
+  same "$cmd names a bad jobs.since and exits 2" "2 slurmctl: $cmd: not a date: not a day" "$rc $err"
+done
+
 rows "$STUBS/squeue.db" \
   "1001|1001||1001|PENDING|cpu|a|${today}T09:00:00|N/A|0:00||Priority|/elsewhere|/elsewhere/a.sh|" \
   "1002_3|1002|3|1005|PENDING|cpu|b|${today}T09:00:00|N/A|0:00||Priority|/elsewhere|/elsewhere/b.sh|"

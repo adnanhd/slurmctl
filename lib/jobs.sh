@@ -341,12 +341,12 @@ cmd_resubmit() {
   return $rc
 }
 
-# acct_jobs WHAT [ID...]: ACCT, sacct's options for the jobs of the ids (status 1 for none), else the user's since --since
+# acct_jobs WHAT [ID...]: ACCT, sacct's options for the jobs of the ids (status 1 for none), else the user's since --since, or exit 2 naming a date date(1) cannot read
 acct_jobs() {
-  local since=${OPT[since]:-$(conf jobs.since)}
+  local since=${OPT[since]:-$(conf jobs.since)} from
   if [ $# -gt 1 ]; then ACCT=(-j "$(printf '%s\n' "${@:2}" | sed -n 's/[._].*//; /^[0-9][0-9]*$/p' | sort -un | paste -sd,)"); [ -n "${ACCT[1]}" ]; return; fi
-  since=$(date -d "$since" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) || usage_error "$1: not a date: $since"
-  ACCT=(-u "$USER" -S "$since")
+  from=$(date -d "$since" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) || usage_error "$1: not a date: $since"
+  ACCT=(-u "$USER" -S "$from")
 }
 
 # jobs_table jobs|tasks: the records of list jobs or list tasks for OPT and ARGS, from squeue and sacct; without ids

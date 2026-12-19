@@ -181,6 +181,7 @@ log_files() {
 cmd_list_logs() {
   parse_args "list logs" "$@"
   local rows a rc=0
+  acct_jobs "list logs" ${ARGS[@]+"${ARGS[@]}"} || true # log_streams runs in a subshell, where a bad date would not stop this command
   rows=$(log_files "$(log_streams ${ARGS[@]+"${ARGS[@]}"})" ${OPT[plain]:+plain} | log_filter ${ARGS[@]+"${ARGS[@]}"} |
     awk -F'\t' -v OFS='\t' '!seen[$5]++ { print $1, $2, $3, $4, $5 }' | sort -s -t "$TAB" -k1,1V)
   printf '%s' "${rows:+$rows$'\n'}" | output ID KIND SIZE MODIFIED PATH
