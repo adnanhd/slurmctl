@@ -29,7 +29,9 @@ that a job submitted with **sbatch** itself is listed, resubmitted and has its l
 
 A **list** command prints records on standard output, one per line, fields separated by tabs, the id first. On a
 terminal the records are aligned under a header and their states are colored; piped, they are plain tab-separated
-lines without a header, and an empty answer prints nothing. Backslash, tab, newline, carriage return and other control
+lines without a header, and an empty answer prints nothing.
+
+Backslash, tab, newline, carriage return and other control
 bytes in a field are written as **\\\\**, **\\t**, **\\n**, **\\r** and **\\x**\ *NN*. Messages go to standard error.
 
 A write command (**cancel**, **resubmit**, **update**, **pack logs**) acts on the ids given as arguments, or, given
@@ -45,7 +47,9 @@ change, and a log or file that another run moves or removes while a command read
 **resubmit** *ID* submits a job again from its working folder with the words of the submit line accounting keeps: its
 options but **--parsable**, **--array**, **--chdir** and the logs of a day folder, its comment but the items
 **submit** writes, and its script and arguments or its job text; for an array job it sets **--array** to the tasks in
-the states of **jobs.resubmit**, and *ID*\ \_\ *TASK* submits that task. Slurm keeps a submit line as its words joined
+the states of **jobs.resubmit**, and *ID*\ \_\ *TASK* submits that task.
+
+Slurm keeps a submit line as its words joined
 by spaces: the job text of **--wrap**, of **--** *CMD* and of lines comes back whole, a value before it comes back
 with its words joined by single spaces, and one with a blank before a script does not come back. A job accounting
 lacks cannot be resubmitted. Times in records are *YYYY-MM-DD HH:MM* in local time.
@@ -63,7 +67,9 @@ A typo is an error that names the input and the closest valid spelling. A settin
 an unknown command, kind or option, a value of **--state** or **--partition** that does not exist, a partition, QOS,
 account or node in the options of **submit** or a value of **update** that the lists of those kinds lack (see
 **submit.values** and **update.values**), and a *KEY* of **update** outside **update.keys** exit with status 2 before
-anything is done. The lists are read from the cache; a value the cache lacks runs the list once more before it counts
+anything is done.
+
+The lists are read from the cache; a value the cache lacks runs the list once more before it counts
 as wrong. An id or name argument that matches nothing (a job the queue and accounting lack, a node, an account, a log)
 exits with status 1 while the other arguments still act; a filter that leaves nothing is an empty answer.
 
@@ -74,8 +80,9 @@ Submitting
 after *SCRIPT*, **--** ends the options. Given **--** before any script, it submits *CMD* [*ARG*...] as the whole job,
 each word quoted for **sh**. Given neither, it reads command lines for **sh** on standard input: one line is a job
 that runs it, several lines are one array, **--array=0-**\ *N-1*, whose task *I* runs line *I*\ +1; the job is named
-after the first command, and **update** *ID* **ArrayTaskThrottle=**\ *N* limits the tasks that run at once. Without a
-script, **--** or lines it submits nothing. Its own options are **--dry-run**, which prints the sbatch command and
+after the first command, and **update** *ID* **ArrayTaskThrottle=**\ *N* limits the tasks that run at once.
+
+Without a script, **--** or lines it submits nothing. Its own options are **--dry-run**, which prints the sbatch command and
 submits nothing, and the global **-n** before the command; **-n** after it is the sbatch option. The options of
 sbatch, among them **--input** *FILE* for the job's standard input and **--wait**, come from **sbatch --help**.
 
@@ -109,13 +116,19 @@ another one matches what Slurm wrote in its place. A pending job has no logs yet
 **pack logs** folds the files of the day folders of **logs.dir** named for its jobs, their logs and GPU samples, into
 one squashfs image per month, *<YYYY-MM>.sqfs* in **logs.dir**, or per ISO week, *<YYYY>-W<WW>.sqfs*, with **--period
 week** or **pack.period**: each file into the image of its day folder, as *DAY*/*NAME*, or *DAY*\ \_\ *N*/*NAME* for a
-day folder packed into the image once more; then it removes the files it packed. A log outside the day folders, such
+day folder packed into the image once more; then it removes the files it packed.
+
+A log outside the day folders, such
 as one in a project folder, stays as it is, and a job whose plain logs are all there is left out without an error. A
-job of the queue keeps its files. Outside a Slurm job it submits a job named **pack.name** with
+job of the queue keeps its files.
+
+Outside a Slurm job it submits a job named **pack.name** with
 **--dependency=singleton** that runs **pack logs** with the period and the job ids of its input, so that one packer at
 a time writes the images and none runs on a login node; inside the job it holds a lock in **logs.dir** while it
 appends to a copy of each image, which then takes the image's place, and then deletes the oldest whole images beyond
-**logs.keep_months** months or **logs.keep_logs** logs. An emptied day folder goes unless it is today, or a job in the
+**logs.keep_months** months or **logs.keep_logs** logs.
+
+An emptied day folder goes unless it is today, or a job in the
 queue was submitted that day or logs into it. **cat** prints plain logs and extracts packed ones with **unsquashfs**.
 
 COMMANDS
@@ -252,7 +265,9 @@ RECORDS
    comment), command (the submit line accounting keeps, else the command **squeue** holds), comment (as Slurm holds
    it). The start is the time a job started, or for a pending job the time **squeue** expects it to start, the
    earliest of its tasks; **-** when unknown. An array job is running while a task runs, pending while one waits, and
-   else failed when one failed. Without ids, the jobs of the project that the queue holds or that accounting holds
+   else failed when one failed.
+
+   Without ids, the jobs of the project that the queue holds or that accounting holds
    since **--since** or **jobs.since**; with **--all**, those of every project.
 
 **list tasks**
@@ -260,7 +275,7 @@ RECORDS
    end (- until the task ends); start and end to the minute.
 
 **list settings**
-   id, key, value: every *KEY*\ =\ *VALUE* of **scontrol show job**. **update** takes *ID*... *KEY*\ =\ *VALUE*... as
+   id, key, value, for every *KEY*\ =\ *VALUE* of **scontrol show job**. **update** takes *ID*... *KEY*\ =\ *VALUE*... as
    arguments, or reads these records; a key matches **update.keys** case aside, a key outside it is an error, except
    in records a key that **list settings** shows, which it skips; it leaves out values that mean what the job has (a
    time limit in minutes or as **scontrol** shows it, memory with or without a unit), and prints the records it
@@ -272,10 +287,13 @@ RECORDS
    requested memory, peak memory, average memory, disk read, disk written, network, GPUs, GPU use (a share), GPU
    memory, flags; sizes in bytes, **-** where nothing is known. Without ids, the jobs of the project that accounting
    holds since **jobs.since**. Running jobs are read with **sstat**, ended ones with **sacct**, all steps summed.
+
    Memory is the largest of a job's steps as Slurm reports it, the average across its tasks; disk is the **fs/disk**
    TRES and network the **ic/ofed** TRES, where the cluster accounts them. GPU use comes from the job's GPU samples,
    from the **gres/gpuutil** and **gres/gpumem** TRES where they are accounted, or with **--gpu** from one sample of
-   **srun --overlap --jobid** *ID* **nvidia-smi** on each node of a running job. The flags are **cpu-low**,
+   **srun --overlap --jobid** *ID* **nvidia-smi** on each node of a running job.
+
+   The flags are **cpu-low**,
    **mem-low** and **gpu-low** below **usage.cpu_low**, **usage.mem_low** (of the requested memory) and
    **usage.gpu_low**, and **mem-spike** and **gpu-spike** when the peak exceeds **usage.spike** times the average; a
    job that has run less than **usage.min_elapsed** seconds gets none. Slurm keeps no count of the files a job
@@ -300,12 +318,18 @@ RECORDS
 **list allocation**
    id, limit, TRES, in use, granted (**-** when there is no limit), free (granted less in use), for each **Grp** and
    **Max** limit as **scontrol show assoc_mgr** reports it, of the TRES in **allocation.tres** and of jobs and wall
-   time. The ids are the account (the user's accounts, or *ACCOUNT*...), *ACCOUNT*/*USER* for the user's association,
+   time.
+
+   The ids are the account (the user's accounts, or *ACCOUNT*...), *ACCOUNT*/*USER* for the user's association,
    **qos:**\ *QOS* for the limits of a QOS of these associations, and **qos:**\ *QOS*/*ACCOUNT* and
-   **qos:**\ *QOS*/*USER* for its limits per account and per user. The use of **GrpTRESMins** is the TRES-minutes used
+   **qos:**\ *QOS*/*USER* for its limits per account and per user.
+
+   The use of **GrpTRESMins** is the TRES-minutes used
    since the last reset of the account's usage. With **--users**, the associations and QOS limits of every user of the
    accounts. For each filesystem of **allocation.quota**, the id *FILESYSTEM*:*GROUP* has the bytes and files of the
-   user's group as **lfs quota** reports them, with the soft limit as **quota** and the hard one as **limit**. For
+   user's group as **lfs quota** reports them, with the soft limit as **quota** and the hard one as **limit**.
+
+   For
    each account, partition and QOS the user may submit to, as the partition's AllowAccounts, DenyAccounts, AllowQos,
    DenyQos and AllowGroups permit, the id *ACCOUNT*/*PARTITION*/*QOS* has the limit **submit** of TRES **jobs**: the
    jobs in use, granted and free under the tightest of GrpSubmitJobs and MaxSubmitJobs of the account and the user's
@@ -355,8 +379,8 @@ SETTINGS
    Logs to keep across all images; packing deletes the oldest images whole above it. Default: ``200000``.
 
 **logs.gpu_seconds**
-   Seconds between the GPU samples that a submit -- CMD job appends to <job>.gpu.tsv beside its logs, each task of an
-   array to <job>_<task>.gpu.tsv. Default: ``""``.
+   Seconds between the GPU samples that a job submitted with a command after a double hyphen appends to <job>.gpu.tsv
+   beside its logs, each task of an array to <job>_<task>.gpu.tsv. Default: ``""``.
 
 **pack.period**
    The span of an image of pack logs, week or month; --period overrides it. Default: ``"month"``.
@@ -494,10 +518,10 @@ EXAMPLES
 ``slurmctl submit --array=0-9 -p gpu run.slurm data/a.csv``
    Submit an array job with an argument for the script.
 
-``slurmctl submit --gres=gpu:1 --time=2:00:00 -- python train.py --lr 0.1``
+``slurmctl submit --gres=gpu:1 --time=2:00:00 -- python run.py --rate 0.1``
    Submit a command as the whole job.
 
-``printf '%s\n' 'train --seed 1' 'train --seed 2' | slurmctl submit -p gpu --time=1:00:00``
+``printf '%s\n' 'run --seed 1' 'run --seed 2' | slurmctl submit -p gpu --time=1:00:00``
    Submit two command lines as one array of two tasks.
 
 ``slurmctl list allocation | awk -F'\t' '$2 == "submit"'``
@@ -518,7 +542,7 @@ EXAMPLES
 ``slurmctl list nodes --partition gpu --state idle,mixed``
    The nodes of a partition that take jobs, with their free resources.
 
-``slurmctl submit --comment=row=r12 -- python train.py``
+``slurmctl submit --comment=row=r12 -- python run.py``
    Submit a job with a row id beside its commit in its comment.
 
 ``slurmctl list jobs --all | awk -F'\t' '$13 ~ /(^|,)row=r12(,|$)/'``

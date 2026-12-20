@@ -11,9 +11,9 @@ under `logs.dir`; a log in a project folder stays where the job wrote it.
 
 ```sh
 slurmctl submit --array=0-9 run.slurm data/a.csv          # options go to sbatch, words after the script to it
-slurmctl submit --gres=gpu:1 -- python train.py --lr 0.1  # a command as the whole job
-slurmctl submit --comment=row=r12 -- python train.py      # a row id in the comment, after the commit
-printf '%s\n' 'train --seed 1' 'train --seed 2' | slurmctl submit -p gpu   # one array, a task per line
+slurmctl submit --gres=gpu:1 -- python run.py --rate 0.1  # a command as the whole job
+slurmctl submit --comment=row=r12 -- python run.py        # a row id in the comment, after the commit
+printf '%s\n' 'run --seed 1' 'run --seed 2' | slurmctl submit -p gpu   # one array, a task per line
 slurmctl list allocation                                  # limits, use and free job slots per partition and QOS
 slurmctl list tasks --state pending 1234 | slurmctl cancel
 slurmctl update 1234 ArrayTaskThrottle=4
