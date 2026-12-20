@@ -9,6 +9,8 @@ and every command reads jobs, comments and logs from squeue, sacct, scontrol and
 sbatch itself is listed, resubmitted and has its logs found like any other. `pack logs` folds only the day folders
 under `logs.dir`; a log in a project folder stays where the job wrote it.
 
+## Usage
+
 ```sh
 slurmctl submit --array=0-9 run.slurm data/a.csv          # options go to sbatch, words after the script to it
 slurmctl submit --gres=gpu:1 -- python run.py --rate 0.1  # a command as the whole job
@@ -20,6 +22,8 @@ slurmctl update 1234 ArrayTaskThrottle=4
 slurmctl list usage --gpu 1234                            # CPU, memory, disk, GPU use and flags
 slurmctl list logs --plain | slurmctl pack logs           # the day folders' logs of ended jobs into month images
 ```
+
+## Commands
 
 <!-- help -->
 ```
@@ -90,7 +94,21 @@ The program goes to `PREFIX/share/slurmctl` with a link in `PREFIX/bin`, the man
 and the bash, fish and zsh completions to their folders under `PREFIX/share`. It needs bash, awk, git and the Slurm
 commands; packing logs needs `mksquashfs` and `unsquashfs` where the packer job runs and where logs are read.
 
-## Sources
+## Configuration
+
+No settings file is needed. `~/.config/slurmctl/config.toml` changes keys for every machine and
+`~/.local/share/slurmctl/config.toml` for this one, each over the shipped `lib/defaults.toml`; the format is `[section]`
+headers and `key = value` lines. `slurmctl list config` prints every setting with the file it came from.
+`SLURMCTL_CONFIG_DIR`, `SLURMCTL_DATA_DIR`, `SLURMCTL_STATE_DIR` and `SLURMCTL_CACHE_DIR` move the folders.
+
+## Exit status
+
+- `0`: success, also when there was nothing to do.
+- `1`: a Slurm command failed, an id, name or file matched nothing, or a write did not take effect for every input.
+- `2`: a usage error, such as an unknown command, kind, option, setting or key, a value that does not exist, or a
+  missing value.
+
+## Development
 
 `lib/spec.tsv` lists every command and option. The help, the option parsing and the completions read it at run
 time. `docs/slurmctl.rst` is the one documentation source: `make docs` fills its commands, options and settings from
