@@ -1,44 +1,55 @@
 # usage.sh: what jobs use of their CPUs, memory, disks, network and GPUs, against what they asked for.
 
-# gpu_samples KEY RAW NODES: KEY TAB util TAB used MiB TAB time for each GPU of a running allocation, from
-# nvidia-smi in a step that overlaps it
+# gpu_step JOBID NODES: STEP, the command of one sample on each node of a running job, in a step that overlaps it
+gpu_step() {
+  STEP=(srun --overlap "--jobid=$1" "--nodes=$2" --ntasks-per-node=1 --label nvidia-smi
+    --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader,nounits)
+}
+
+# gpu_samples: KEY TAB util TAB used MiB TAB time for each GPU of the allocations on stdin, KEY RAW NODES of each
 gpu_samples() {
-  local now
-  now=$(date +%s)
-  timeout 60 srun --overlap "--jobid=$2" "--nodes=$3" --ntasks-per-node=1 --label nvidia-smi \
-    --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader,nounits </dev/null 2>/dev/null |
-    awk -F', *' -v OFS='\t' -v key="$1" -v now="$now" 'NF >= 3 { print key, $2, $3, now; n++ } END { exit !n }' && return 0
-  say "$1: no GPU sample from srun --overlap and nvidia-smi"
+  local now key raw nodes STEP LIMIT=60 all
+  all=$(cat)
+  if [ "$(wc -l <<<"$all")" -gt 4 ]; then gpu_step ID N; echo_line "$(wc -l <<<"$all") times" "${STEP[@]}"; ECHO=; fi
+  while IFS=$'\t' read -r key raw nodes _; do
+    [ -n "$key" ] || continue
+    now=$(date +%s)
+    gpu_step "$raw" "$nodes"
+    wrap "${STEP[@]}" </dev/null 2>/dev/null |
+      awk -F', *' -v OFS='\t' -v key="$key" -v now="$now" 'NF >= 3 { print key, $2, $3, now; n++ } END { exit !n }' ||
+      say "$key: no GPU sample from srun --overlap and nvidia-smi"
+  done <<<"$all"
 }
 
 # gpu_series JOB...: JOB_TASK or JOB TAB util TAB used MiB TAB time for each sample in the <job>.gpu.tsv and
 # <job>_<task>.gpu.tsv of the jobs; a last line that a sampler is still writing, without its newline, is left out
 gpu_series() {
-  local name p job
-  all_logs | awk -F'\t' -v OFS='\t' -v jobs=" $* " '$1 ~ /^[0-9]+(_[0-9]+)?\.gpu\.tsv$/ { j = $1; sub(/[._].*/, "", j); if (index(jobs, " " j " ")) print j, $5 }' |
+  local p job
+  day_logs | awk -F'\t' -v OFS='\t' -v jobs=" $* " '$1 ~ /^[0-9]+(_[0-9]+)?\.gpu\.tsv$/ { j = $1; sub(/[._].*/, "", j); if (index(jobs, " " j " ")) print j, $4 }' |
     while IFS=$'\t' read -r job p; do
-      { print_log "$p" || true; echo; } | sed '$d' |
+      { cat -- "$p" || true; echo; } | sed '$d' |
         awk -F'\t' -v OFS='\t' -v job="$job" 'NF >= 6 { print ($2 == "-" ? job : job "_" $2), $5, $6, $1 }'
     done
 }
 
 cmd_list_usage() {
   parse_args "list usage" "$@"
-  local root acct running a job rows
+  local root acct running a rows
   root=$(project_root)
   for a in ${ARGS[@]+"${ARGS[@]}"}; do valid_id "$a" || usage_error "list usage: not a job id: $a"; done
+  task_ids
   acct_jobs "list usage" ${ARGS[@]+"${ARGS[@]}"}
-  acct=$(sacct -n -P "--delimiter=$TAB" "${ACCT[@]}" -o JobID,JobIDRaw,State,ElapsedRaw,AllocCPUS,NNodes,TotalCPU,ReqMem,MaxRSS,AveRSS,TRESUsageInTot,TRESUsageOutTot,TRESUsageInAve,TRESUsageInMax,AllocTRES,WorkDir,Comment,SubmitLine \
-    </dev/null | sacct_join) || die "list usage: sacct failed"
+  acct=$(accounting A JobID,JobIDRaw,State,ElapsedRaw,AllocCPUS,NNodes,TotalCPU,ReqMem,MaxRSS,AveRSS,TRESUsageInTot,TRESUsageOutTot,TRESUsageInAve,TRESUsageInMax,AllocTRES,WorkDir,Comment,SubmitLine \
+    "${ACCT[@]}") || die "list usage: sacct failed"
   # the allocations of the ids, or of this project by the project of their comment or their working folder, with steps
-  acct=$([ -z "$acct" ] || sed 's/^/A\t/' <<<"$acct" | ROOT=$root LC_ALL=C awk -F'\t' -v ids="${ARGS[*]-}" "$AWK_COMMENT"'
+  acct=$([ -z "$acct" ] || ROOT=$root LC_ALL=C awk -F'\t' -v ids="${ARGS[*]-}" "$AWK_COMMENT"'
     BEGIN { root = ENVIRON["ROOT"]
             n = split(ids, a, " "); for (i = 1; i <= n; i++) if (a[i] ~ /_/) task[a[i]] = 1; else job[a[i]] = 1 }
     { alloc = $2; sub(/\..*/, "", alloc); master = alloc; sub(/_.*/, "", master)
       if (n) { if (!(master in job) && !(alloc in task)) next }
       else if (!(alloc in sel)) { line = $19; for (i = 20; i <= NF; i++) line = line "\t" $i; sel[alloc] = mine(job_comment($18, line), $17, root) }
       if (!n && !sel[alloc]) next
-      print substr($0, 3) }')
+      print substr($0, 3) }' <<<"$acct")
   [ -n "$acct" ] || return 0
   # KEY RAW NODES GPUS of each running allocation
   running=$(awk -F'\t' '$1 !~ /\./ && $3 == "RUNNING" { g = 0; n = split($15, t, ","); for (i = 1; i <= n; i++) if (t[i] ~ /^gres\/gpu=/) g = substr(t[i], 10); print $1 "\t" $2 "\t" $6 "\t" g }' <<<"$acct")
@@ -46,11 +57,12 @@ cmd_list_usage() {
     sed 's/^/A\t/' <<<"$acct"
     if [ -n "$running" ]; then
       sed 's/^/M\t/' <<<"$running"
-      sstat -n -P -a "--delimiter=$TAB" -j "$(cut -f2 <<<"$running" | paste -sd,)" -o JobID,TRESUsageInTot,TRESUsageOutTot,MaxRSS,AveRSS </dev/null 2>/dev/null |
-        sed 's/^/T\t/' || say "sstat failed; running jobs show what accounting holds"
+      # sstat has no other delimiter than |; the number of the last task of an array names all of it, so a step can come twice
+      wrap sstat -n -P -a -j "$(cut -f2 <<<"$running" | paste -sd,)" -o JobID,TRESUsageInTot,TRESUsageOutTot,MaxRSS,AveRSS </dev/null |
+        awk -F'|' -v OFS='\t' '!seen[$1]++ { $1 = $1; print "T", $0 }' || say "sstat failed; running jobs show what accounting holds"
     fi
     if [ -n "${OPT[gpu]-}" ] && [ -n "$running" ]; then
-      awk -F'\t' '$4 > 0' <<<"$running" | while IFS=$'\t' read -r a raw nodes _; do gpu_samples "$a" "$raw" "$nodes"; done | sed 's/^/G\t/'
+      awk -F'\t' '$4 > 0' <<<"$running" | gpu_samples | sed 's/^/G\t/'
     fi
     gpu_series $(awk -F'\t' '$1 !~ /\./ { j = $1; sub(/_.*/, "", j); if (!seen[j]++) print j }' <<<"$acct") | sed 's/^/H\t/'
   } | awk -F'\t' -v OFS='\t' -v cpu_low="$(conf usage.cpu_low)" -v mem_low="$(conf usage.mem_low)" \

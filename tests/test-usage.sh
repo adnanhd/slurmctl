@@ -6,8 +6,16 @@ sandbox
 work=$(pwd -P)
 L=$XDG_STATE_HOME/slurmctl/logs
 day=$(date +%Y-%m-%d)
-# row FIELD...: a record of the 18 fields list usage asks sacct for, or of the first 16
-row() { local IFS=$'\t'; printf '%s\n' "$*"; }
+# row FIELD...: a record of the 18 fields list usage asks sacct for, or of the first 16, joined as sacct is told to
+row() { local f out=; for f; do out+=@@$f; done; printf '%s\n' "${out#@@}"; }
+# sstat knows no --delimiter, as that of 23.02 and 26.05, and lists every task of an array for the number of its last one
+cat >"$SANDBOX/bin/sstat" <<'EOF'
+#!/usr/bin/env bash
+for a; do case $a in --delimiter*) echo "sstat: unrecognized option '$a'" >&2; exit 1 ;; esac; done
+{ printf 'sstat'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
+cat "$STUBS/sstat.out"
+exit "$(cat "$STUBS/sstat.rc" 2>/dev/null || echo 0)"
+EOF
 {
   row 7001 7001 COMPLETED 7724 16 1 07:36:47 110G "" "" "" "" "" "" cpu=16,gres/gpu=1,mem=110G,node=1 "$work"
   row 7001.batch 7001.batch COMPLETED 7724 16 1 07:36:47 "" 19645736K 19645736K cpu=07:36:47,energy=0,fs/disk=111497,mem=19645736K energy=0,fs/disk=2730 "" "" cpu=16,gres/gpu=1,mem=110G,node=1 ""
@@ -17,7 +25,8 @@ row() { local IFS=$'\t'; printf '%s\n' "$*"; }
   row 7003 7003 PENDING 0 0 1 00:00:00 96G "" "" "" "" "" "" "" "$work"
   row 7004 7004 COMPLETED 300 4 1 00:00:10 4G "" "" "" "" "" "" cpu=4,mem=4G,node=1 /elsewhere
 } >"$STUBS/sacct.out"
-printf '%s\n' "7010.batch	cpu=40-14:56:08,energy=0,fs/disk=101183,mem=29037616K	energy=0,fs/disk=2500	35187704K	5000000K" >"$STUBS/sstat.out"
+step="7010.batch|cpu=40-14:56:08,energy=0,fs/disk=101183,mem=29037616K|energy=0,fs/disk=2500|35187704K|5000000K"
+printf '%s\n' "$step" "$step" >"$STUBS/sstat.out"
 printf '%s\n' '0: 0, 10, 1000' '0: 1, 90, 3000' >"$STUBS/srun.out"
 mkdir -p "$L/$day"
 printf '%s\n' "100	-	n1	0	0	100	81559" "130	-	n1	0	0	100	81559" "160	-	n1	0	0	100	81559" \
@@ -31,6 +40,11 @@ same "an ended job: CPU share, memory, disk and its GPU series, with flags" \
 same "a running job reads sstat" \
   "7002_3	RUNNING	1-01:14:28	64	0.60	939524096000	36032208896	5120000000	101183	2500	-	4	-	-	mem-low,mem-spike" \
   "$(grep '^7002_3	' <<<"$u")"
+check "sstat is asked for its own delimiter, once for all running jobs" test "$(grep -c '^sstat' "$STUB_LOG")" = 1
+echo 1 >"$STUBS/sstat.rc"
+err=$("$S" list usage 2>&1 >/dev/null)
+same "a failure of sstat is said" "slurmctl: sstat failed; running jobs show what accounting holds" "$err"
+rm "$STUBS/sstat.rc"
 same "a pending job has no use yet" "7003	PENDING	00:00:00	0	-	103079215104	-	-	-	-	-	0	-	-	-" "$(grep '^7003	' <<<"$u")"
 check "list usage without --gpu runs no step on a job" not_called srun
 g=$("$S" list usage --gpu 7002_3)
