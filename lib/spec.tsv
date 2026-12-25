@@ -21,8 +21,8 @@ cmd	list tasks	[--state STATE] [ID...]	State, time and node of each task of an a
 cmd	list settings	[ID...]	Everything that scontrol knows about a job
 cmd	list usage	[--gpu] [ID...]	CPU, memory, disk and GPU that a job really used
 group	Cluster Commands
-cmd	list nodes	[--partition PART] [--state NODESTATE] [NODE...]	State, partition and free CPUs, GPUs and memory of each machine
-cmd	list partitions		State, time limit and machines of each queue
+cmd	list nodes	[--partition PART] [--state NODESTATE] [NODE...]	State, partition and free CPUs, GPUs and memory of each host
+cmd	list partitions		State, time limit and hosts of each queue
 cmd	list qos		Service classes that the user may submit with
 cmd	list accounts		Budgets that the user may charge
 cmd	list allocation	[--users] [ACCOUNT...]	Limits and present use of accounts and disk quotas
@@ -40,7 +40,7 @@ opt	--all		Jobs of every project, not only the current one
 opt	--state	STATE	Only the states named; commas join several
 opt	--since	DATE	Only jobs submitted at or after DATE
 opt	--gpu		Sample the GPUs of running jobs with nvidia-smi
-opt	--partition	PART	Only the machines of the partition PART
+opt	--partition	PART	Only the hosts of the partition PART
 opt	--users		Add the use of every other user of the accounts
 opt	--plain		Only logs that are not packed yet
 opt	--period	PERIOD	Span of one image, week or month, over pack.period
@@ -60,7 +60,7 @@ arg	list jobs	ID	Jobs to show, in place of those of the project
 arg	list tasks	ID	Jobs to show, in place of those of the project
 arg	list settings	ID	Jobs to show, in place of the queued ones
 arg	list usage	ID	Jobs to show, in place of those of the project
-arg	list nodes	NODE	Machines to show, in place of all
+arg	list nodes	NODE	Hosts to show, in place of all
 arg	list allocation	ACCOUNT	Accounts to show, in place of your own
 arg	list logs	ID	Jobs or tasks whose log files to show
 arg	cat	ID	Job, task or stream, such as 12, 12_3 or 12.err

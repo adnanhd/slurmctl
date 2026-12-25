@@ -1,5 +1,5 @@
-# Shipped settings of slurmctl. Override a key in ~/.config/slurmctl/config.toml (settings for every machine) or
-# ~/.local/share/slurmctl/config.toml (settings of this machine); `slurmctl list config` prints each value with its
+# Shipped settings of slurmctl. Override a key in ~/.config/slurmctl/config.toml (settings for every host) or
+# ~/.local/share/slurmctl/config.toml (settings of this host); `slurmctl list config` prints each value with its
 # origin. An empty value turns its feature off.
 
 [jobs]

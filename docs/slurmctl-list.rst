@@ -14,17 +14,17 @@ jobs
    id, state, tasks, name, partition, submitted, start, elapsed, nodes, reason, commit, command, comment
 
    state
-      running if any task runs, else pending, else failed
+      Running if any task runs, else pending, else failed
    tasks
       completed/running/pending/failed/total of an array, else ``-``
    start
-      of a pending job, the time that squeue expects
+      Of a pending job, the time that squeue expects
    commit
-      first ten characters of the commit in the comment
+      First ten characters of the commit in the comment
    command
-      submit line from accounting, else the command from squeue
+      Submit line from accounting, else the command from squeue
    comment
-      as Slurm holds it
+      As Slurm holds it
 
 tasks
    id, state, start, elapsed, nodes, reason, exit, end
@@ -38,38 +38,38 @@ settings
    id, key, value
 
    key
-      every ``KEY=VALUE`` of ``scontrol show job``
+      Every ``KEY=VALUE`` of ``scontrol show job``
 
 usage
    id, state, elapsed, CPUs, CPU use, memory asked, peak memory, mean memory, read, written, network, GPUs, GPU use,
    GPU memory, flags
 
    CPU use
-      share of the CPU time that was used
+      Share of the CPU time that was used
    peak memory
-      largest of the steps of the job, in bytes
+      Largest of the steps of the job, in bytes
    mean memory
-      average across the tasks, in bytes
+      Average across the tasks, in bytes
    read
-      bytes read from disk, where accounted
+      Bytes read from disk, where accounted
    written
-      bytes written to disk, where accounted
+      Bytes written to disk, where accounted
    network
-      bytes over InfiniBand or Omni-Path, where accounted
+      Bytes over InfiniBand or Omni-Path, where accounted
    GPU use
-      share, from GPU samples, Slurm or ``--gpu``
+      Share, from GPU samples, Slurm or ``--gpu``
    flags
-      see below
+      See below
 
 nodes
    node, partitions, state, free CPUs, CPUs, free GPUs, GPUs, free memory, memory, reason
 
    state
-      as sinfo prints it, such as idle, mixed or drained
+      As sinfo prints it, such as idle, mixed or drained
    free CPUs
       0 in a state that is not in ``nodes.free_states``
    memory
-      megabytes, as free memory is
+      Megabytes, as free memory is
 
 partitions
    partition, availability, time limit, nodes, CPUs
@@ -83,7 +83,7 @@ qos
    qos, priority, MaxWall, MaxTRESPU, MaxTRESPA, MaxJobsPU, MaxSubmitPU, GrpTRES
 
    qos
-      each one that your associations allow
+      Each one that your associations allow
 
 accounts
    account, cluster
@@ -92,13 +92,13 @@ allocation
    id, limit, TRES, in use, granted, free
 
    id
-      what the limit holds for, see below
+      What the limit holds for, see below
    limit
-      the Grp or Max limit, or the quota
+      The Grp or Max limit, or the quota
    granted
       ``-`` for no limit
    free
-      granted less in use
+      Granted less in use
 
 logs
    id, kind, size, modified, path
@@ -106,7 +106,7 @@ logs
    id
       ``JOB.out`` or ``JOB_TASK.err``; one shared file is listed as out
    kind
-      plain or packed
+      Plain or packed
    path
       ``IMAGE:ENTRY`` for a packed file
 
@@ -114,9 +114,9 @@ config
    key, value, origin
 
    key
-      a setting, or ``dirs.config``, ``dirs.data``, ``dirs.state``, ``dirs.cache``
+      A setting, or ``dirs.config``, ``dirs.data``, ``dirs.state``, ``dirs.cache``
    origin
-      the file that sets it; sdmr for a cache from ``SDMR_CACHE_HOME``
+      The file that sets it; sdmr for a cache from ``SDMR_CACHE_HOME``
 
 A field that is not known is ``-``.
 
@@ -128,8 +128,10 @@ The flags of ``usage`` are cpu-low, mem-low and gpu-low for a use below ``usage.
 ``usage.min_elapsed`` seconds has none.
 
 An id of ``allocation`` is an account, yours or one you name, or ``ACCOUNT/USER``, ``qos:QOS``, ``qos:QOS/ACCOUNT`` or
-``qos:QOS/USER``. ``--users`` adds the associations and QOS limits of every user. Its TRES are those of
-``allocation.tres``, with jobs and wall time. A GrpTRESMins use counts TRES minutes since the last reset.
+``qos:QOS/USER``. ``--users`` adds the associations and QOS limits of every user.
+
+Its TRES are those of ``allocation.tres``, with jobs and wall time. A GrpTRESMins use counts TRES minutes since the last
+reset.
 
 A quota of ``allocation.quota`` has the id ``FILESYSTEM:GROUP``, from lfs quota. It shows bytes and files of your
 group, the soft limit as quota and the hard one as limit.
@@ -143,7 +145,7 @@ The id of the cluster with the limit MaxArraySize and the TRES tasks is one more
 EXAMPLES
 ========
 
-Show the free GPU machines of one partition::
+Show the free GPU hosts of one partition::
 
     slurmctl list nodes --partition gpu --state idle,mixed
 

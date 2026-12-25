@@ -28,19 +28,19 @@ The jobs that lists and resubmit take.
      - Effect
    * - ``since``
      - 14 days ago
-     - oldest job listed without ``--since``
+     - Oldest job listed without ``--since``
    * - ``active``
      - 7 states
-     - states of a job that still waits
+     - States of a job that still waits
    * - ``failed``
      - 6 states
-     - states that count as failed
+     - States that count as failed
    * - ``ended``
      - 10 states
-     - states of an ended job
+     - States of an ended job
    * - ``resubmit``
      - failed
-     - tasks of an array sent again
+     - Tasks of an array sent again
 
 active holds PENDING, RUNNING, CONFIGURING, COMPLETING, SUSPENDED, REQUEUED and RESIZING.
 
@@ -61,16 +61,16 @@ The place and age of log files.
      - Effect
    * - ``dir``
      - logs
-     - folder of the day folders and images
+     - Folder of the day folders and images
    * - ``keep_months``
      - 12
-     - months of images kept
+     - Months of images kept
    * - ``keep_logs``
      - 200000
-     - packed logs kept at most
+     - Packed logs kept at most
    * - ``gpu_seconds``
      - empty
-     - seconds between GPU samples
+     - Seconds between GPU samples
 
 pack
 ----
@@ -85,22 +85,22 @@ The job that packs logs.
      - Effect
    * - ``period``
      - month
-     - month or week per image
+     - Month or week per image
    * - ``name``
      - slurmctl-pack
-     - name of the job
+     - Name of the job
    * - ``partition``
      - empty
-     - partition of the job
+     - Partition of the job
    * - ``time``
      - 01:00:00
-     - time limit of the job
+     - Time limit of the job
    * - ``mem``
      - 2G
-     - memory of the job
+     - Memory of the job
    * - ``options``
      - ``-no-progress``
-     - options of mksquashfs
+     - Options of mksquashfs
 
 usage
 -----
@@ -118,21 +118,21 @@ The flags of ``list usage``.
      - CPU use below it is flagged
    * - ``mem_low``
      - 0.25
-     - memory use below it is flagged
+     - Memory use below it is flagged
    * - ``gpu_low``
      - 0.3
      - GPU use below it is flagged
    * - ``spike``
      - 4
-     - peak over mean that is flagged
+     - Peak over mean that is flagged
    * - ``min_elapsed``
      - 600
-     - seconds before a job is flagged
+     - Seconds before a job is flagged
 
 nodes
 -----
 
-The states of machines.
+The states of hosts.
 
 .. list-table::
    :header-rows: 1
@@ -142,10 +142,10 @@ The states of machines.
      - Effect
    * - ``free_states``
      - 4 states
-     - states with free resources
+     - States with free resources
    * - ``states``
      - 23 states
-     - states that ``--state`` accepts
+     - States that ``--state`` accepts
 
 free_states holds idle, mixed, completing and planned.
 
@@ -166,10 +166,10 @@ The content of ``list allocation``.
      - Effect
    * - ``tres``
      - cpu,gres/gpu,mem
-     - resources shown
+     - Resources shown
    * - ``quota``
      - empty
-     - file systems asked with lfs quota
+     - File systems asked with lfs quota
 
 update
 ------
@@ -184,7 +184,7 @@ The keys of ``update``.
      - Effect
    * - ``keys``
      - 27 keys
-     - keys that may be changed
+     - Keys that may be changed
 
 keys holds Account, ArrayTaskThrottle, Comment, Deadline, Dependency, ExcNodeList, Features, Gres, JobName, MailType,
 MailUser, MinMemoryCPU, MinMemoryNode, Nice, NumCPUs, NumNodes, NumTasks, Partition, Priority, QOS, ReqNodeList,
@@ -205,19 +205,19 @@ The sbatch options whose values are checked, each against a list kind.
      - Effect
    * - ``partition``
      - partitions
-     - checks ``--partition``
+     - Checks ``--partition``
    * - ``qos``
      - qos
-     - checks ``--qos``
+     - Checks ``--qos``
    * - ``account``
      - accounts
-     - checks ``--account``
+     - Checks ``--account``
    * - ``nodelist``
      - nodes
-     - checks ``--nodelist``
+     - Checks ``--nodelist``
    * - ``exclude``
      - nodes
-     - checks ``--exclude``
+     - Checks ``--exclude``
 
 update.values
 -------------
@@ -232,19 +232,19 @@ The keys of ``update`` whose values are checked, each against a list kind.
      - Effect
    * - ``Partition``
      - partitions
-     - checks the partition
+     - Checks the partition
    * - ``QOS``
      - qos
-     - checks the QOS
+     - Checks the QOS
    * - ``Account``
      - accounts
-     - checks the account
+     - Checks the account
    * - ``ExcNodeList``
      - nodes
-     - checks the excluded nodes
+     - Checks the excluded nodes
    * - ``ReqNodeList``
      - nodes
-     - checks the required nodes
+     - Checks the required nodes
 
 FILES
 =====

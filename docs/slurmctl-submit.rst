@@ -7,8 +7,10 @@ SCRIPT go to the script, and ``--`` after it ends the options.
 ``submit -- CMD [ARG...]`` sends one command as the whole job. Each word reaches the command as it was typed, and the
 job is named after the command, a blank in the name as ``_``.
 
-Without a script or ``--``, each line on standard input is a command. One line makes one job. N lines make one array
-with tasks 0 to N-1, where task I runs line I+1. ``--array`` cannot be given then.
+Without a script or ``--``, each line on standard input is a command.
+
+One line makes one job. N lines make one array with tasks 0 to N-1, where task I runs line I+1. ``--array`` cannot be given
+then.
 
 The job is named after the first command of the lines. ``update ID ArrayTaskThrottle=N`` limits how many tasks of an
 array run at once. With no script, ``--`` or lines, nothing is sent.

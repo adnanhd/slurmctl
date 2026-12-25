@@ -51,8 +51,8 @@ Job Commands:
 
 Cluster Commands:
   list nodes [NODE...]         State, partition and free CPUs, GPUs and memory
-                               of each machine
-  list partitions              State, time limit and machines of each queue
+                               of each host
+  list partitions              State, time limit and hosts of each queue
   list qos                     Service classes that the user may submit with
   list accounts                Budgets that the user may charge
   list allocation [ACCOUNT...] Limits and present use of accounts and disk

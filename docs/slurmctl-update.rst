@@ -1,8 +1,9 @@
 DESCRIPTION
 ===========
 
-Changes settings of queued or running jobs with scontrol. Each ``KEY=VALUE`` is set on each ID. Without arguments it
-reads records of id, key and value, as ``list settings`` prints them. With neither it does nothing.
+Changes settings of queued or running jobs with scontrol. Each ``KEY=VALUE`` is set on each ID.
+
+Without arguments it reads records of id, key and value, as ``list settings`` prints them. With neither it does nothing.
 
 A key is one of ``update.keys``, in capitals or not. Any other key is an error, except in a record whose key
 ``list settings`` shows; such a record is skipped. So the whole list can be edited and fed back.

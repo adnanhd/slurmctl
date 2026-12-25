@@ -126,11 +126,11 @@ that has to wait for another one says so.</p>
 <dl>
 <dt><strong>list nodes</strong> [NODE...]</dt>
 <dd>
-<p>State, partition and free CPUs, GPUs and memory of each machine</p>
+<p>State, partition and free CPUs, GPUs and memory of each host</p>
 </dd>
 <dt><strong>list partitions</strong></dt>
 <dd>
-<p>State, time limit and machines of each queue</p>
+<p>State, time limit and hosts of each queue</p>
 </dd>
 <dt><strong>list qos</strong></dt>
 <dd>
@@ -419,7 +419,7 @@ nodes, reason, commit, command, comment</p>
 <dl>
 <dt>state</dt>
 <dd>
-<p>running if any task runs, else pending, else failed</p>
+<p>Running if any task runs, else pending, else failed</p>
 </dd>
 <dt>tasks</dt>
 <dd>
@@ -428,19 +428,19 @@ nodes, reason, commit, command, comment</p>
 </dd>
 <dt>start</dt>
 <dd>
-<p>of a pending job, the time that squeue expects</p>
+<p>Of a pending job, the time that squeue expects</p>
 </dd>
 <dt>commit</dt>
 <dd>
-<p>first ten characters of the commit in the comment</p>
+<p>First ten characters of the commit in the comment</p>
 </dd>
 <dt>command</dt>
 <dd>
-<p>submit line from accounting, else the command from squeue</p>
+<p>Submit line from accounting, else the command from squeue</p>
 </dd>
 <dt>comment</dt>
 <dd>
-<p>as Slurm holds it</p>
+<p>As Slurm holds it</p>
 </dd>
 </dl>
 </blockquote>
@@ -472,7 +472,7 @@ array</p>
 <dl>
 <dt>key</dt>
 <dd>
-<p>every <code>KEY=VALUE</code> of <code>scontrol show job</code></p>
+<p>Every <code>KEY=VALUE</code> of <code>scontrol show job</code></p>
 </dd>
 </dl>
 </blockquote>
@@ -487,35 +487,35 @@ flags</p>
 <dl>
 <dt>CPU use</dt>
 <dd>
-<p>share of the CPU time that was used</p>
+<p>Share of the CPU time that was used</p>
 </dd>
 <dt>peak memory</dt>
 <dd>
-<p>largest of the steps of the job, in bytes</p>
+<p>Largest of the steps of the job, in bytes</p>
 </dd>
 <dt>mean memory</dt>
 <dd>
-<p>average across the tasks, in bytes</p>
+<p>Average across the tasks, in bytes</p>
 </dd>
 <dt>read</dt>
 <dd>
-<p>bytes read from disk, where accounted</p>
+<p>Bytes read from disk, where accounted</p>
 </dd>
 <dt>written</dt>
 <dd>
-<p>bytes written to disk, where accounted</p>
+<p>Bytes written to disk, where accounted</p>
 </dd>
 <dt>network</dt>
 <dd>
-<p>bytes over InfiniBand or Omni-Path, where accounted</p>
+<p>Bytes over InfiniBand or Omni-Path, where accounted</p>
 </dd>
 <dt>GPU use</dt>
 <dd>
-<p>share, from GPU samples, Slurm or <code>--gpu</code></p>
+<p>Share, from GPU samples, Slurm or <code>--gpu</code></p>
 </dd>
 <dt>flags</dt>
 <dd>
-<p>see below</p>
+<p>See below</p>
 </dd>
 </dl>
 </blockquote>
@@ -525,13 +525,13 @@ flags</p>
 <div class="line-block"><strong>nodes</strong> [--partition PART]
 [--state NODESTATE] [NODE...]</div>
 <blockquote>
-<p>State, partition and free CPUs, GPUs and memory of each machine.</p>
+<p>State, partition and free CPUs, GPUs and memory of each host.</p>
 <p>Fields: node, partitions, state, free CPUs, CPUs, free GPUs, GPUs,
 free memory, memory, reason</p>
 <dl>
 <dt>state</dt>
 <dd>
-<p>as sinfo prints it, such as idle, mixed or drained</p>
+<p>As sinfo prints it, such as idle, mixed or drained</p>
 </dd>
 <dt>free CPUs</dt>
 <dd>
@@ -539,7 +539,7 @@ free memory, memory, reason</p>
 </dd>
 <dt>memory</dt>
 <dd>
-<p>megabytes, as free memory is</p>
+<p>Megabytes, as free memory is</p>
 </dd>
 </dl>
 </blockquote>
@@ -547,7 +547,7 @@ free memory, memory, reason</p>
 <div class="container kind">
 <div class="line-block"><strong>partitions</strong></div>
 <blockquote>
-<p>State, time limit and machines of each queue.</p>
+<p>State, time limit and hosts of each queue.</p>
 <p>Fields: partition, availability, time limit, nodes, CPUs</p>
 <dl>
 <dt>nodes</dt>
@@ -570,7 +570,7 @@ MaxSubmitPU, GrpTRES</p>
 <dl>
 <dt>qos</dt>
 <dd>
-<p>each one that your associations allow</p>
+<p>Each one that your associations allow</p>
 </dd>
 </dl>
 </blockquote>
@@ -591,11 +591,11 @@ MaxSubmitPU, GrpTRES</p>
 <dl>
 <dt>id</dt>
 <dd>
-<p>what the limit holds for, see below</p>
+<p>What the limit holds for, see below</p>
 </dd>
 <dt>limit</dt>
 <dd>
-<p>the Grp or Max limit, or the quota</p>
+<p>The Grp or Max limit, or the quota</p>
 </dd>
 <dt>granted</dt>
 <dd>
@@ -603,7 +603,7 @@ MaxSubmitPU, GrpTRES</p>
 </dd>
 <dt>free</dt>
 <dd>
-<p>granted less in use</p>
+<p>Granted less in use</p>
 </dd>
 </dl>
 </blockquote>
@@ -623,7 +623,7 @@ listed as out</p>
 </dd>
 <dt>kind</dt>
 <dd>
-<p>plain or packed</p>
+<p>Plain or packed</p>
 </dd>
 <dt>path</dt>
 <dd>
@@ -641,12 +641,12 @@ listed as out</p>
 <dl>
 <dt>key</dt>
 <dd>
-<p>a setting, or <code>dirs.config</code>, <code>dirs.data</code>,
+<p>A setting, or <code>dirs.config</code>, <code>dirs.data</code>,
 <code>dirs.state</code>, <code>dirs.cache</code></p>
 </dd>
 <dt>origin</dt>
 <dd>
-<p>the file that sets it; sdmr for a cache from
+<p>The file that sets it; sdmr for a cache from
 <code>SDMR_CACHE_HOME</code></p>
 </dd>
 </dl>
@@ -665,9 +665,11 @@ a use below <code>usage.cpu_low</code>, <code>usage.mem_low</code> or
 <p>An id of <code>allocation</code> is an account, yours or one you
 name, or <code>ACCOUNT/USER</code>, <code>qos:QOS</code>,
 <code>qos:QOS/ACCOUNT</code> or <code>qos:QOS/USER</code>.
-<code>--users</code> adds the associations and QOS limits of every user.
-Its TRES are those of <code>allocation.tres</code>, with jobs and wall
-time. A GrpTRESMins use counts TRES minutes since the last reset.</p>
+<code>--users</code> adds the associations and QOS limits of every
+user.</p>
+<p>Its TRES are those of <code>allocation.tres</code>, with jobs and
+wall time. A GrpTRESMins use counts TRES minutes since the last
+reset.</p>
 <p>A quota of <code>allocation.quota</code> has the id
 <code>FILESYSTEM:GROUP</code>, from lfs quota. It shows bytes and files
 of your group, the soft limit as quota and the hard one as limit.</p>
@@ -694,7 +696,7 @@ usage)</p>
 </dd>
 <dt><code>NODE</code></dt>
 <dd>
-<p>Machines to show, in place of all (nodes)</p>
+<p>Hosts to show, in place of all (nodes)</p>
 </dd>
 <dt><code>ACCOUNT</code></dt>
 <dd>
@@ -718,7 +720,7 @@ usage)</p>
 </dd>
 <dt><code>--partition PART</code></dt>
 <dd>
-<p>Only the machines of the partition PART (nodes)</p>
+<p>Only the hosts of the partition PART (nodes)</p>
 </dd>
 <dt><code>--state NODESTATE</code></dt>
 <dd>
@@ -734,7 +736,7 @@ usage)</p>
 </dd>
 </dl>
 <h3 id="examples-3">EXAMPLES</h3>
-<p>Show the free GPU machines of one partition:</p>
+<p>Show the free GPU hosts of one partition:</p>
 <pre><code>slurmctl list nodes --partition gpu --state idle,mixed</code></pre>
 <p>Show how many more jobs may be sent:</p>
 <pre><code>slurmctl list allocation | awk -F&#39;\t&#39; &#39;$2 == &quot;submit&quot;&#39;</code></pre>
@@ -865,8 +867,9 @@ script, and <code>--</code> after it ends the options.</p>
 job. Each word reaches the command as it was typed, and the job is named
 after the command, a blank in the name as <code>_</code>.</p>
 <p>Without a script or <code>--</code>, each line on standard input is a
-command. One line makes one job. N lines make one array with tasks 0 to
-N-1, where task I runs line I+1. <code>--array</code> cannot be given
+command.</p>
+<p>One line makes one job. N lines make one array with tasks 0 to N-1,
+where task I runs line I+1. <code>--array</code> cannot be given
 then.</p>
 <p>The job is named after the first command of the lines.
 <code>update ID ArrayTaskThrottle=N</code> limits how many tasks of an
@@ -959,9 +962,10 @@ of a job</p>
 KEY=VALUE...]</div>
 <h3 id="description-7">DESCRIPTION</h3>
 <p>Changes settings of queued or running jobs with scontrol. Each
-<code>KEY=VALUE</code> is set on each ID. Without arguments it reads
-records of id, key and value, as <code>list settings</code> prints them.
-With neither it does nothing.</p>
+<code>KEY=VALUE</code> is set on each ID.</p>
+<p>Without arguments it reads records of id, key and value, as
+<code>list settings</code> prints them. With neither it does
+nothing.</p>
 <p>A key is one of <code>update.keys</code>, in capitals or not. Any
 other key is an error, except in a record whose key
 <code>list settings</code> shows; such a record is skipped. So the whole
@@ -1024,27 +1028,27 @@ and its file.</p>
 <tr>
 <td><code>since</code></td>
 <td>14 days ago</td>
-<td>oldest job listed without <code>--since</code></td>
+<td>Oldest job listed without <code>--since</code></td>
 </tr>
 <tr>
 <td><code>active</code></td>
 <td>7 states</td>
-<td>states of a job that still waits</td>
+<td>States of a job that still waits</td>
 </tr>
 <tr>
 <td><code>failed</code></td>
 <td>6 states</td>
-<td>states that count as failed</td>
+<td>States that count as failed</td>
 </tr>
 <tr>
 <td><code>ended</code></td>
 <td>10 states</td>
-<td>states of an ended job</td>
+<td>States of an ended job</td>
 </tr>
 <tr>
 <td><code>resubmit</code></td>
 <td>failed</td>
-<td>tasks of an array sent again</td>
+<td>Tasks of an array sent again</td>
 </tr>
 </tbody>
 </table>
@@ -1068,22 +1072,22 @@ REVOKED.</p>
 <tr>
 <td><code>dir</code></td>
 <td>logs</td>
-<td>folder of the day folders and images</td>
+<td>Folder of the day folders and images</td>
 </tr>
 <tr>
 <td><code>keep_months</code></td>
 <td>12</td>
-<td>months of images kept</td>
+<td>Months of images kept</td>
 </tr>
 <tr>
 <td><code>keep_logs</code></td>
 <td>200000</td>
-<td>packed logs kept at most</td>
+<td>Packed logs kept at most</td>
 </tr>
 <tr>
 <td><code>gpu_seconds</code></td>
 <td>empty</td>
-<td>seconds between GPU samples</td>
+<td>Seconds between GPU samples</td>
 </tr>
 </tbody>
 </table>
@@ -1101,32 +1105,32 @@ REVOKED.</p>
 <tr>
 <td><code>period</code></td>
 <td>month</td>
-<td>month or week per image</td>
+<td>Month or week per image</td>
 </tr>
 <tr>
 <td><code>name</code></td>
 <td>slurmctl-pack</td>
-<td>name of the job</td>
+<td>Name of the job</td>
 </tr>
 <tr>
 <td><code>partition</code></td>
 <td>empty</td>
-<td>partition of the job</td>
+<td>Partition of the job</td>
 </tr>
 <tr>
 <td><code>time</code></td>
 <td>01:00:00</td>
-<td>time limit of the job</td>
+<td>Time limit of the job</td>
 </tr>
 <tr>
 <td><code>mem</code></td>
 <td>2G</td>
-<td>memory of the job</td>
+<td>Memory of the job</td>
 </tr>
 <tr>
 <td><code>options</code></td>
 <td><code>-no-progress</code></td>
-<td>options of mksquashfs</td>
+<td>Options of mksquashfs</td>
 </tr>
 </tbody>
 </table>
@@ -1149,7 +1153,7 @@ REVOKED.</p>
 <tr>
 <td><code>mem_low</code></td>
 <td>0.25</td>
-<td>memory use below it is flagged</td>
+<td>Memory use below it is flagged</td>
 </tr>
 <tr>
 <td><code>gpu_low</code></td>
@@ -1159,17 +1163,17 @@ REVOKED.</p>
 <tr>
 <td><code>spike</code></td>
 <td>4</td>
-<td>peak over mean that is flagged</td>
+<td>Peak over mean that is flagged</td>
 </tr>
 <tr>
 <td><code>min_elapsed</code></td>
 <td>600</td>
-<td>seconds before a job is flagged</td>
+<td>Seconds before a job is flagged</td>
 </tr>
 </tbody>
 </table>
 <h4 id="nodes">nodes</h4>
-<p>The states of machines.</p>
+<p>The states of hosts.</p>
 <table>
 <thead>
 <tr>
@@ -1182,12 +1186,12 @@ REVOKED.</p>
 <tr>
 <td><code>free_states</code></td>
 <td>4 states</td>
-<td>states with free resources</td>
+<td>States with free resources</td>
 </tr>
 <tr>
 <td><code>states</code></td>
 <td>23 states</td>
-<td>states that <code>--state</code> accepts</td>
+<td>States that <code>--state</code> accepts</td>
 </tr>
 </tbody>
 </table>
@@ -1210,12 +1214,12 @@ reboot_requested, reserved and unknown.</p>
 <tr>
 <td><code>tres</code></td>
 <td>cpu,gres/gpu,mem</td>
-<td>resources shown</td>
+<td>Resources shown</td>
 </tr>
 <tr>
 <td><code>quota</code></td>
 <td>empty</td>
-<td>file systems asked with lfs quota</td>
+<td>File systems asked with lfs quota</td>
 </tr>
 </tbody>
 </table>
@@ -1233,7 +1237,7 @@ reboot_requested, reserved and unknown.</p>
 <tr>
 <td><code>keys</code></td>
 <td>27 keys</td>
-<td>keys that may be changed</td>
+<td>Keys that may be changed</td>
 </tr>
 </tbody>
 </table>
@@ -1259,27 +1263,27 @@ kind.</p>
 <tr>
 <td><code>partition</code></td>
 <td>partitions</td>
-<td>checks <code>--partition</code></td>
+<td>Checks <code>--partition</code></td>
 </tr>
 <tr>
 <td><code>qos</code></td>
 <td>qos</td>
-<td>checks <code>--qos</code></td>
+<td>Checks <code>--qos</code></td>
 </tr>
 <tr>
 <td><code>account</code></td>
 <td>accounts</td>
-<td>checks <code>--account</code></td>
+<td>Checks <code>--account</code></td>
 </tr>
 <tr>
 <td><code>nodelist</code></td>
 <td>nodes</td>
-<td>checks <code>--nodelist</code></td>
+<td>Checks <code>--nodelist</code></td>
 </tr>
 <tr>
 <td><code>exclude</code></td>
 <td>nodes</td>
-<td>checks <code>--exclude</code></td>
+<td>Checks <code>--exclude</code></td>
 </tr>
 </tbody>
 </table>
@@ -1298,27 +1302,27 @@ against a list kind.</p>
 <tr>
 <td><code>Partition</code></td>
 <td>partitions</td>
-<td>checks the partition</td>
+<td>Checks the partition</td>
 </tr>
 <tr>
 <td><code>QOS</code></td>
 <td>qos</td>
-<td>checks the QOS</td>
+<td>Checks the QOS</td>
 </tr>
 <tr>
 <td><code>Account</code></td>
 <td>accounts</td>
-<td>checks the account</td>
+<td>Checks the account</td>
 </tr>
 <tr>
 <td><code>ExcNodeList</code></td>
 <td>nodes</td>
-<td>checks the excluded nodes</td>
+<td>Checks the excluded nodes</td>
 </tr>
 <tr>
 <td><code>ReqNodeList</code></td>
 <td>nodes</td>
-<td>checks the required nodes</td>
+<td>Checks the required nodes</td>
 </tr>
 </tbody>
 </table>

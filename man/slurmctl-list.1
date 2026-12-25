@@ -34,22 +34,22 @@ nodes, reason, commit, command, comment
 .PD 0
 .TP 9n
 state
-running if any task runs, else pending, else failed
+Running if any task runs, else pending, else failed
 .TP 9n
 tasks
 completed/running/pending/failed/total of an array, else \f[CR]\-\f[R]
 .TP 9n
 start
-of a pending job, the time that squeue expects
+Of a pending job, the time that squeue expects
 .TP 9n
 commit
-first ten characters of the commit in the comment
+First ten characters of the commit in the comment
 .TP 9n
 command
-submit line from accounting, else the command from squeue
+Submit line from accounting, else the command from squeue
 .TP 9n
 comment
-as Slurm holds it
+As Slurm holds it
 .PD
 .RE
 .PP
@@ -76,7 +76,7 @@ Fields: id, key, value
 .PD 0
 .TP 5n
 key
-every \f[CR]KEY=VALUE\f[R] of \f[CR]scontrol show job\f[R]
+Every \f[CR]KEY=VALUE\f[R] of \f[CR]scontrol show job\f[R]
 .PD
 .RE
 .PP
@@ -89,54 +89,54 @@ mean memory, read, written, network, GPUs, GPU use, GPU memory, flags
 .PD 0
 .TP 13n
 CPU use
-share of the CPU time that was used
+Share of the CPU time that was used
 .TP 13n
 peak memory
-largest of the steps of the job, in bytes
+Largest of the steps of the job, in bytes
 .TP 13n
 mean memory
-average across the tasks, in bytes
+Average across the tasks, in bytes
 .TP 13n
 read
-bytes read from disk, where accounted
+Bytes read from disk, where accounted
 .TP 13n
 written
-bytes written to disk, where accounted
+Bytes written to disk, where accounted
 .TP 13n
 network
-bytes over InfiniBand or Omni\-Path, where accounted
+Bytes over InfiniBand or Omni\-Path, where accounted
 .TP 13n
 GPU use
-share, from GPU samples, Slurm or \f[CR]\-\-gpu\f[R]
+Share, from GPU samples, Slurm or \f[CR]\-\-gpu\f[R]
 .TP 13n
 flags
-see below
+See below
 .PD
 .RE
 .SS Cluster Commands
 .PP
 \f[B]nodes\f[R] [\-\-partition PART] [\-\-state NODESTATE] [NODE...]
 .RS 4n
-State, partition and free CPUs, GPUs and memory of each machine.
+State, partition and free CPUs, GPUs and memory of each host.
 .br
 Fields: node, partitions, state, free CPUs, CPUs, free GPUs, GPUs, free
 memory, memory, reason
 .PD 0
 .TP 11n
 state
-as sinfo prints it, such as idle, mixed or drained
+As sinfo prints it, such as idle, mixed or drained
 .TP 11n
 free CPUs
 0 in a state that is not in \f[CR]nodes.free_states\f[R]
 .TP 11n
 memory
-megabytes, as free memory is
+Megabytes, as free memory is
 .PD
 .RE
 .PP
 \f[B]partitions\f[R]
 .RS 4n
-State, time limit and machines of each queue.
+State, time limit and hosts of each queue.
 .br
 Fields: partition, availability, time limit, nodes, CPUs
 .PD 0
@@ -158,7 +158,7 @@ MaxSubmitPU, GrpTRES
 .PD 0
 .TP 5n
 qos
-each one that your associations allow
+Each one that your associations allow
 .PD
 .RE
 .PP
@@ -177,16 +177,16 @@ Fields: id, limit, TRES, in use, granted, free
 .PD 0
 .TP 9n
 id
-what the limit holds for, see below
+What the limit holds for, see below
 .TP 9n
 limit
-the Grp or Max limit, or the quota
+The Grp or Max limit, or the quota
 .TP 9n
 granted
 \f[CR]\-\f[R] for no limit
 .TP 9n
 free
-granted less in use
+Granted less in use
 .PD
 .RE
 .SS Log Commands
@@ -203,7 +203,7 @@ id
 as out
 .TP 6n
 kind
-plain or packed
+Plain or packed
 .TP 6n
 path
 \f[CR]IMAGE:ENTRY\f[R] for a packed file
@@ -219,11 +219,11 @@ Fields: key, value, origin
 .PD 0
 .TP 8n
 key
-a setting, or \f[CR]dirs.config\f[R], \f[CR]dirs.data\f[R],
+A setting, or \f[CR]dirs.config\f[R], \f[CR]dirs.data\f[R],
 \f[CR]dirs.state\f[R], \f[CR]dirs.cache\f[R]
 .TP 8n
 origin
-the file that sets it; sdmr for a cache from \f[CR]SDMR_CACHE_HOME\f[R]
+The file that sets it; sdmr for a cache from \f[CR]SDMR_CACHE_HOME\f[R]
 .PD
 .RE
 .PP
@@ -246,6 +246,7 @@ An id of \f[CR]allocation\f[R] is an account, yours or one you name, or
 \f[CR]ACCOUNT/USER\f[R], \f[CR]qos:QOS\f[R], \f[CR]qos:QOS/ACCOUNT\f[R]
 or \f[CR]qos:QOS/USER\f[R].
 \f[CR]\-\-users\f[R] adds the associations and QOS limits of every user.
+.PP
 Its TRES are those of \f[CR]allocation.tres\f[R], with jobs and wall
 time.
 A GrpTRESMins use counts TRES minutes since the last reset.
@@ -276,7 +277,7 @@ Jobs to show, in place of the queued ones (settings)
 Jobs or tasks whose log files to show (logs)
 .TP 19n
 \f[B]\f[CB]NODE\f[B]\f[R]
-Machines to show, in place of all (nodes)
+Hosts to show, in place of all (nodes)
 .TP 19n
 \f[B]\f[CB]ACCOUNT\f[B]\f[R]
 Accounts to show, in place of your own (allocation)
@@ -294,7 +295,7 @@ Only jobs submitted at or after DATE (jobs, logs)
 Sample the GPUs of running jobs with nvidia\-smi (usage)
 .TP 19n
 \f[B]\f[CB]\-\-partition PART\f[B]\f[R]
-Only the machines of the partition PART (nodes)
+Only the hosts of the partition PART (nodes)
 .TP 19n
 \f[B]\f[CB]\-\-state NODESTATE\f[B]\f[R]
 Only states that begin with a name given (nodes)
@@ -306,7 +307,7 @@ Add the use of every other user of the accounts (allocation)
 Only logs that are not packed yet (logs)
 .PD
 .SH EXAMPLES
-Show the free GPU machines of one partition:
+Show the free GPU hosts of one partition:
 .RS 4n
 .EX
 slurmctl list nodes \-\-partition gpu \-\-state idle,mixed
