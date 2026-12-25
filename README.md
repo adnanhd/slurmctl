@@ -86,7 +86,7 @@ See the slurmctl(1) man page for details.
 ## Install
 
 ```sh
-make install                # into ~/.local; PREFIX=/opt for another prefix
+make install                # into ~/.local; PREFIX=/opt for another prefix, DESTDIR=STAGE before each path written
 make uninstall
 ```
 
