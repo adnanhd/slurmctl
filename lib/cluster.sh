@@ -2,7 +2,7 @@
 
 cmd_list_nodes() {
   parse_args "list nodes" "$@"
-  local -a part=() keep=()
+  local -a part=(-a) keep=()
   local s a rc=0 st=${OPT[state]-}
   # only a list of every node is kept for completion and for the checks of node names
   [ -z "${OPT[partition]-}${OPT[state]-}" ] && [ ${#ARGS[@]} -eq 0 ] || CACHED=
@@ -17,8 +17,9 @@ cmd_list_nodes() {
   [ ${#ARGS[@]} -eq 0 ] || [ ${#keep[@]} -gt 0 ] || return 1
   ARGS=(${keep[@]+"${keep[@]}"})
   {
-    scontrol show node -o | sed 's/^/S\t/' || say "scontrol failed; resources are missing"
-    sinfo -a -N -h -o '%N|%P|%T|%E' ${part[@]+"${part[@]}"} | sed 's/^/I\t/'
+    wrap scontrol -a show node -o | sed 's/^/S\t/' || say "scontrol failed; resources are missing"
+    # sinfo takes -a, for the hidden partitions too, or -p, not both
+    wrap sinfo "${part[@]}" -N -h -o '%N|%P|%T|%E' | sed 's/^/I\t/'
   } | FREE=",$(conf nodes.free_states)," STATES=${OPT[state]-} NODES=${ARGS[*]-} awk -F'\t' -v OFS='\t' '
     function tres(s, key,   n, i, kv) { n = split(s, kv, ","); for (i = 1; i <= n; i++) if (index(kv[i], key "=") == 1) return substr(kv[i], length(key) + 2); return 0 }
     function dash(s) { return s == "" ? "-" : s }
@@ -56,19 +57,19 @@ cmd_list_nodes() {
 
 cmd_list_partitions() {
   parse_args "list partitions" "$@"
-  sinfo -a -h -s -o '%R|%a|%l|%F|%C' | tr '|' '\t' | sort -t "$TAB" -k1,1 |
+  wrap sinfo -a -h -s -o '%R|%a|%l|%F|%C' | tr '|' '\t' | sort -t "$TAB" -k1,1 |
     output PARTITION AVAIL TIMELIMIT NODES_A/I/O/T CPUS_A/I/O/T
 }
 
 # my_assocs FIELD...: the fields of the user's associations, one line each, joined by |
-my_assocs() { sacctmgr -n -P show assoc user="$USER" format="$(IFS=,; printf '%s' "$*")"; }
+my_assocs() { wrap sacctmgr -n -P show assoc user="$USER" format="$(IFS=,; printf '%s' "$*")"; }
 
 cmd_list_qos() {
   parse_args "list qos" "$@"
   local names
   names=$(my_assocs qos | tr ',' '\n' | grep . | sort -u | paste -sd,)
   [ -n "$names" ] || return 0
-  sacctmgr -n -P show qos "$names" format=Name,Priority,MaxWall,MaxTRESPU,MaxTRESPA,MaxJobsPU,MaxSubmitPU,GrpTRES |
+  wrap sacctmgr -n -P show qos "$names" format=Name,Priority,MaxWall,MaxTRESPU,MaxTRESPA,MaxJobsPU,MaxSubmitPU,GrpTRES |
     awk -F'|' -v OFS='\t' '{ for (i = 1; i <= NF; i++) if ($i == "") $i = "-"; print }' | sort -t "$TAB" -k1,1 |
     output QOS PRIORITY MAXWALL MAXTRESPU MAXTRESPA MAXJOBSPU MAXSUBMITPU GRPTRES
 }
@@ -92,17 +93,17 @@ cmd_list_allocation() {
   # ACCOUNT PARTITION QOS of each association of the user, and NAME ALLOWACCOUNTS DENYACCOUNTS ALLOWQOS DENYQOS QOS
   # ALLOWGROUPS of each partition
   assocs=$(my_assocs account partition qos | ACCOUNTS=",$accounts," awk -F'|' -v OFS='\t' 'index(ENVIRON["ACCOUNTS"], "," $1 ",") { $1 = $1; print }')
-  parts=$(scontrol show partition -o | awk -v OFS='\t' '{
+  parts=$(wrap scontrol -a show partition -o | awk -v OFS='\t' '{
     delete v; for (i = 1; i <= NF; i++) { k = $i; sub(/=.*/, "", k); v[k] = substr($i, length(k) + 2) }
     print v["PartitionName"], v["AllowAccounts"], v["DenyAccounts"], v["AllowQos"], v["DenyQos"], v["QoS"], v["AllowGroups"] }')
   qos=$({ cut -f3 <<<"$assocs" | tr ',' '\n'; cut -f6 <<<"$parts"; } | awk 'NF && $0 != "N/A" && !seen[$0]++' | paste -sd,)
   group=$(id -gn)
   {
-    scontrol show assoc_mgr "accounts=$accounts" flags=assoc | sed 's/^/S\t/' || say "scontrol failed; association limits are missing"
-    [ -z "$qos" ] || scontrol show assoc_mgr flags=qos "qos=$qos" | sed 's/^/Q\t/' || say "scontrol failed; QOS limits are missing"
+    wrap scontrol show assoc_mgr "accounts=$accounts" flags=assoc | sed 's/^/S\t/' || say "scontrol failed; association limits are missing"
+    [ -z "$qos" ] || wrap scontrol show assoc_mgr flags=qos "qos=$qos" | sed 's/^/Q\t/' || say "scontrol failed; QOS limits are missing"
     for fs in $(conf allocation.quota); do
       # lfs puts a long filesystem name on a line of its own, its numbers on the next
-      lfs quota -q -g "$group" "$fs" | QUOTA_FS=$fs QUOTA_ID=$fs:$group awk -v OFS='\t' '
+      wrap lfs quota -q -g "$group" "$fs" | QUOTA_FS=$fs QUOTA_ID=$fs:$group awk -v OFS='\t' '
         $1 "" == ENVIRON["QUOTA_FS"] "" && !n++ {
           s = $0; sub(/^ *[^ ]+ */, "", s); if (split(s, t, " ") < 8 && (getline l) > 0) s = s " " l; print "F", ENVIRON["QUOTA_ID"], s
         }' ||
@@ -110,7 +111,7 @@ cmd_list_allocation() {
     done
     [ -z "$assocs" ] || sed 's/^/A\t/' <<<"$assocs"
     [ -z "$parts" ] || sed 's/^/P\t/' <<<"$parts"
-    scontrol show config | awk -v OFS='\t' '$1 == "ClusterName" { c = $3 } $1 == "MaxArraySize" { m = $3 } END { if (m != "") print "C", c, m }' ||
+    wrap scontrol show config | awk -v OFS='\t' '$1 == "ClusterName" { c = $3 } $1 == "MaxArraySize" { m = $3 } END { if (m != "") print "C", c, m }' ||
       say "scontrol failed; MaxArraySize is missing"
   } | TRES=",$(conf allocation.tres)," ACCOUNTS=",$accounts," ME=$USER MY_GROUPS=",$(id -Gn | tr ' ' ',')," \
       awk -F'\t' -v OFS='\t' -v all="${OPT[users]-}" '

@@ -2,6 +2,16 @@
 # ~/.local/share/slurmctl/config.toml (settings of this host); `slurmctl list config` prints each value with its
 # origin. An empty value turns its feature off.
 
+# Whether the command line of each program that slurmctl runs stands on standard error before it: always, never, or auto,
+# which asks for a terminal there.
+echo = "auto"
+# The programs whose command lines are printed.
+echo_programs = "sbatch squeue sacct scontrol scancel sinfo sstat srun sacctmgr lfs"
+# Whether the output is coloured: always, never or auto; --color comes before it.
+color = "auto"
+# The style of the command lines as an SGR code, 2 for dim.
+colors = "command=2"
+
 [jobs]
 # How far back the lists of jobs, tasks, usage and logs look without --since or ids, as date(1) reads it.
 since = "14 days ago"
@@ -13,25 +23,15 @@ ended = "COMPLETED,CANCELLED,FAILED,TIMEOUT,OUT_OF_MEMORY,NODE_FAIL,BOOT_FAIL,DE
 resubmit = "failed"
 
 [logs]
-# Folder of the day folders submit sends logs to and of the images of pack logs; relative paths start in the state folder.
+# Folder of the day folders submit sends logs to; a relative path starts in the state folder.
 dir = "logs"
-# Months of images to keep; packing deletes older images whole.
-keep_months = 12
-# Logs to keep across all images; packing deletes the oldest images whole above it.
-keep_logs = 200000
-# Seconds between the GPU samples that a job submitted with a command after a double hyphen appends to
+# Seconds between the GPU samples that a job with a GPU, submitted with a command after a double hyphen, appends to
 # <job>.gpu.tsv beside its logs, each task of an array to <job>_<task>.gpu.tsv.
-gpu_seconds = ""
+gpu_seconds = 60
 
-[pack]
-# The span of an image of pack logs, week or month; --period overrides it.
-period = "month"
-# The packer job: its name, partition (empty: the cluster's default), time limit, memory and mksquashfs options.
-name = "slurmctl-pack"
-partition = ""
-time = "01:00:00"
-mem = "2G"
-options = "-no-progress"
+[watch]
+# Seconds between two looks of watch at the queue and at accounting.
+seconds = 60
 
 [usage]
 # Flags of list usage: a share of the allocation below which use is low, a ratio of peak to average above which

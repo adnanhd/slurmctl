@@ -41,8 +41,8 @@ EOF
 
 # fake_sacct: a sacct that answers from $STUBS/sacct.db, a line of field names, then a line per job, task or step,
 # fields separated by tabs, the tabs past the last field part of it: the fields -o names, joined by --delimiter, of
-# the jobs -j names (a number as a number), allocations only with -X, a byte \036 in a field as a newline; it logs
-# its call as a stub does
+# the jobs -j names (a number as a number, that of an array or, as JobIDRaw, of one task), allocations only with -X, a
+# byte \036 in a field as a newline; it logs its call as a stub does
 fake_sacct() {
   cat >"$SANDBOX/bin/sacct" <<'EOF'
 #!/usr/bin/env bash
@@ -58,8 +58,8 @@ FIELDS=$fields JOBS=$jobs DELIM=$delim ALLOC=$alloc awk -F'\t' '
   NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; nc = NF; nj = split(ENVIRON["JOBS"], want, ","); next }
   { id = $col["JobID"]; if (ENVIRON["ALLOC"] != "" && id ~ /\./) next
     if (nj) {
-      j = id; sub(/[_.].*/, "", j); ok = 0
-      for (i = 1; i <= nj; i++) if (j ~ /^[0-9]+$/ && want[i] ~ /^[0-9]+$/ && j + 0 == want[i] + 0) ok = 1
+      j = id; sub(/[_.].*/, "", j); r = ("JobIDRaw" in col) ? $col["JobIDRaw"] : j; sub(/[_.].*/, "", r); ok = 0
+      for (i = 1; i <= nj; i++) if (j ~ /^[0-9]+$/ && want[i] ~ /^[0-9]+$/ && (j + 0 == want[i] + 0 || r + 0 == want[i] + 0)) ok = 1
       if (!ok) next
     }
     for (i = 1; i < nc; i++) v[i] = $i
@@ -83,7 +83,7 @@ fmt= long=
 while [ $# -gt 0 ]; do case $1 in -o) fmt=$2; shift ;; -O) long=$2; shift ;; esac; shift; done
 [ ! -f "$STUBS/squeue.db" ] || FMT=$fmt LONG=$long awk -F'\t' '
   function val(name) { return (name in col && $col[name] != "") ? $col[name] : name == "ArrayTaskID" ? "N/A" : name ~ /^(Comment|STDERR)$/ ? "(null)" : "" }
-  BEGIN { n = split("F:ArrayJobID K:ArrayTaskID T:State P:Partition j:Name V:SubmitTime S:StartTime M:TimeUsed N:NodeList r:Reason Z:WorkDir o:Command k:Comment i:JobArrayID A:JobID", m, " ")
+  BEGIN { n = split("F:ArrayJobID K:ArrayTaskID T:State P:Partition j:Name V:SubmitTime S:StartTime M:TimeUsed N:NodeList r:Reason Z:WorkDir o:Command k:Comment i:JobArrayID A:JobID C:CPUs q:QOS l:TimeLimit", m, " ")
           for (i = 1; i <= n; i++) { split(m[i], kv, ":"); letter[kv[1]] = kv[2] } }
   NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
   { out = ""

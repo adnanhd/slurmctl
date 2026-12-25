@@ -50,11 +50,11 @@ run() { RC=0; ERR=$("$@" 2>&1 >/dev/null) || RC=$?; }
 # (a) the settings files
 mkdir -p "$XDG_CONFIG_HOME/slurmctl"
 conf=$XDG_CONFIG_HOME/slurmctl/config.toml
-printf '[logs]\nkeep_month = 6\n' >"$conf"
+printf '[watch]\nsecond = 6\n' >"$conf"
 run "$S" list config
 check "a misspelt setting is a usage error" test "$RC" = 2
-check "naming the setting and the closest one" has "$ERR" "logs.keep_month: no such setting; did you mean logs.keep_months?"
-printf '[logs]\nkeep_months = six\n' >"$conf"
+check "naming the setting and the closest one" has "$ERR" "watch.second: no such setting; did you mean watch.seconds?"
+printf '[watch]\nseconds = six\n' >"$conf"
 run "$S" list config
 check "a word for a number is a usage error" test "$RC" = 2
 printf '[update.values]\nPartiton = "partitions"\n' >"$conf"
@@ -65,6 +65,12 @@ printf '[submit.values]\nqos = "qoss"\n' >"$conf"
 run "$S" list config
 check "a list that does not exist is a usage error" test "$RC" = 2
 check "naming the closest list" has "$ERR" "no list qoss; did you mean qos?"
+for bad in 'echo = "alwys"|not always, auto or never: alwys; did you mean always?' 'color = "nevr"|did you mean never?' \
+  'echo_programs = "sbatch sqeue"|slurmctl runs no sqeue; did you mean squeue?' 'colors = "comand=2"|not command=SGR, such as command=2: comand=2'; do
+  printf '%s\n' "${bad%%|*}" >"$conf"
+  run "$S" list config
+  same "the setting ${bad%%|*} is a usage error that says what it takes" "2 yes" "$RC $(has "$ERR" "${bad#*|}" && echo yes || echo "$ERR")"
+done
 rm "$conf"
 
 # (b) values, options, commands and kinds

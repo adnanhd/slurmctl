@@ -16,8 +16,9 @@ cmd	submit	[OPTION...] < LINES	Send each command line on stdin as one task of an
 cmd	cancel	[-n] [ID...]	Stop queued or running jobs, or single tasks of an array
 cmd	resubmit	[-n] [ID...]	Send jobs again; of an array only the tasks that failed
 cmd	update	[-n] [ID... KEY=VALUE...]	Change the time limit, partition or other settings of a job
+cmd	watch	[ID...]	Wait for jobs, and print each task when its state changes
 cmd	list jobs	[--all] [--state STATE] [--since DATE] [ID...]	State, time, node, commit and command of each job
-cmd	list tasks	[--state STATE] [ID...]	State, time and node of each task of an array
+cmd	list tasks	[--all] [--state STATE] [--since DATE] [ID...]	State, time, node, CPUs, QOS and time limit of each task
 cmd	list settings	[ID...]	Everything that scontrol knows about a job
 cmd	list usage	[--gpu] [ID...]	CPU, memory, disk and GPU that a job really used
 group	Cluster Commands
@@ -27,11 +28,11 @@ cmd	list qos		Service classes that the user may submit with
 cmd	list accounts		Budgets that the user may charge
 cmd	list allocation	[--users] [ACCOUNT...]	Limits and present use of accounts and disk quotas
 group	Log Commands
-cmd	list logs	[--all] [--since DATE] [--plain] [ID...]	Paths of the out and err files of jobs, plain or packed
+cmd	list logs	[--all] [--since DATE] [ID...]	Path, size and time of the out and err files of jobs
 cmd	cat	[-f] ID...	Print the output of jobs, and follow it with -f
-cmd	pack logs	[-n] [--period PERIOD] [ID...]	Fold the output of ended jobs into one image per week or month
 group	Setting Commands
 cmd	list config		Value of each key in force, and the file that sets it
+opt	--color[=WHEN]		Colour the output: always, auto or never
 opt	-C	DIR	Run as if started in DIR
 opt	-n --dry-run		Print what would change, and change nothing
 opt	-h --help		Print this help, or that of the command before it
@@ -42,8 +43,6 @@ opt	--since	DATE	Only jobs submitted at or after DATE
 opt	--gpu		Sample the GPUs of running jobs with nvidia-smi
 opt	--partition	PART	Only the hosts of the partition PART
 opt	--users		Add the use of every other user of the accounts
-opt	--plain		Only logs that are not packed yet
-opt	--period	PERIOD	Span of one image, week or month, over pack.period
 opt	-f --follow		Keep printing what a running job writes
 optfor	submit	--dry-run	Print what would change, and change nothing
 optfor	list nodes	--state	Only states that begin with a name given
@@ -56,6 +55,7 @@ arg	cancel	ID	Job, or JOB_TASK for one task of an array
 arg	resubmit	ID	Job, or JOB_TASK to send that one task
 arg	update	ID	Job or task whose settings change
 arg	update	KEY=VALUE	A key of update.keys and its new value
+arg	watch	ID	Job, or JOB_TASK for one task of an array
 arg	list jobs	ID	Jobs to show, in place of those of the project
 arg	list tasks	ID	Jobs to show, in place of those of the project
 arg	list settings	ID	Jobs to show, in place of the queued ones
@@ -64,4 +64,3 @@ arg	list nodes	NODE	Hosts to show, in place of all
 arg	list allocation	ACCOUNT	Accounts to show, in place of your own
 arg	list logs	ID	Jobs or tasks whose log files to show
 arg	cat	ID	Job, task or stream, such as 12, 12_3 or 12.err
-arg	pack logs	ID	Jobs whose log files go into images

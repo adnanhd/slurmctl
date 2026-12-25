@@ -14,7 +14,11 @@ printf '%s\n' 'gpu|up|3-00:00:00|37/16/6/59|1792/1552/432/3776' >"$STUBS/sinfo.p
 cat >"$SANDBOX/bin/sinfo" <<'EOF'
 #!/usr/bin/env bash
 { printf 'sinfo'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
-case " $* " in *" -s "*) cat "$STUBS/sinfo.parts" ;; *) cat "$STUBS/sinfo.nodes" ;; esac
+case " $* " in
+  *" -a "*" -p "* | *" -p "*" -a "*) echo "sinfo: error: Conflicting options, -a and -p, specified. Please choose one or the other." >&2; exit 1 ;;
+  *" -s "*) cat "$STUBS/sinfo.parts" ;;
+  *) cat "$STUBS/sinfo.nodes" ;;
+esac
 EOF
 chmod +x "$SANDBOX/bin/sinfo"
 
@@ -27,14 +31,15 @@ same "nodes sort by name and number" "cpu3 kolyoz1 kolyoz10" "$(cut -f1 <<<"$nod
 same "--state takes the start of a state name" "kolyoz10" "$("$S" list nodes --state drain | cut -f1)"
 same "--state takes several names" "cpu3 kolyoz1" "$("$S" list nodes --state idle,mix | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 same "list nodes NODE keeps that node" "cpu3	cpu	idle	128	128	0	0	500000	500000	-" "$("$S" list nodes cpu3)"
-"$S" list nodes --partition gpu >/dev/null
-check "--partition goes to sinfo" has "$(grep '^sinfo' "$STUB_LOG" | tail -1)" "-p gpu"
+"$S" list nodes --partition gpu >/dev/null && rc=0 || rc=$?
+check "--partition goes to sinfo, which refuses -a beside it" test "$rc $(grep '^sinfo' "$STUB_LOG" | tail -1 | cut -c1-12)" = "0 sinfo -p gpu"
 mkdir -p "$XDG_CONFIG_HOME/slurmctl"
 printf '[nodes]\nfree_states = "idle"\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"
 same "nodes.free_states sets the states whose resources count as free" "0" "$("$S" list nodes kolyoz1 | cut -f4)"
 rm "$XDG_CONFIG_HOME/slurmctl/config.toml"
 same "list partitions prints sinfo's summary per partition" "gpu	up	3-00:00:00	37/16/6/59	1792/1552/432/3776" "$("$S" list partitions)"
-same "list partitions and list nodes show hidden partitions too (sinfo -a)" "0" "$(grep '^sinfo' "$STUB_LOG" | grep -vc -- " -a ")"
+same "list partitions and list nodes show hidden partitions too (sinfo -a)" "0" "$(grep '^sinfo' "$STUB_LOG" | grep -v -- " -p " | grep -vc -- " -a ")"
+same "and the nodes of hidden partitions (scontrol -a)" "0" "$(grep '^scontrol' "$STUB_LOG" | grep -vc -- "^scontrol -a ")"
 
 cat >"$SANDBOX/bin/sacctmgr" <<'EOF'
 #!/usr/bin/env bash
@@ -104,7 +109,8 @@ cat >"$SANDBOX/bin/scontrol" <<'EOF'
 case " $* " in
   *" flags=assoc "*) cat "$STUBS/assoc.out" ;;
   *" flags=qos "*) cat "$STUBS/qos.out" ;;
-  *" show partition "*) cat "$STUBS/partitions.out" ;;
+  *" -a show partition "*) cat "$STUBS/partitions.out" ;;
+  *" show partition "*) grep -v Hidden=YES "$STUBS/partitions.out" ;;
   *" show config "*) printf '%s\n' 'ClusterName             = cuda' 'MaxArraySize            = 100' ;;
   *) cat "$STUBS/scontrol.out" ;;
 esac
@@ -113,7 +119,7 @@ chmod +x "$SANDBOX/bin/scontrol"
 printf '%s\n' 'Disk quotas for grp alice (gid 11435):' '/arf/a/very/long/mount/point' \
   '                1827411456*  2097152000 2147483648       -  772132  1000000 1200000       -' >"$STUBS/lfs.out"
 printf '%s\n' 'PartitionName=gpu AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL Default=YES QoS=N/A State=UP' \
-  'PartitionName=cpu AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL DenyQos=romer-short QoS=part-cpu State=UP' \
+  'PartitionName=cpu AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL DenyQos=romer-short QoS=part-cpu Hidden=YES State=UP' \
   'PartitionName=lab AllowGroups=nobody-here AllowAccounts=ALL AllowQos=ALL QoS=N/A State=UP' \
   'PartitionName=other AllowGroups=ALL AllowAccounts=zbudak AllowQos=ALL QoS=N/A State=UP' >"$STUBS/partitions.out"
 alloc=$("$S" list allocation)
