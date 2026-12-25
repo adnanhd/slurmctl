@@ -34,8 +34,15 @@ same "update -n prints what it would change" "1234	ArrayTaskThrottle	4" "$("$S" 
 check "update -n changes nothing" not_called "scontrol update"
 same "update changes a setting and prints it" "1234	TimeLimit	13:00:00" "$("$S" update 1234 TimeLimit=13:00:00)"
 check "update sends only what differs" has "$(grep '^scontrol update' "$STUB_LOG" | tail -1)" "scontrol update JobId=1234 TimeLimit=13:00:00"
+"$S" update 1234 TimeLimit=13:00:00 ArrayTaskThrottle=3 >/dev/null
+check "a setting typed beside one that changes is sent too, for a site that asks for it" \
+  has "$(grep '^scontrol update' "$STUB_LOG" | tail -1)" "scontrol update JobId=1234 TimeLimit=13:00:00 ArrayTaskThrottle=3"
 same "list settings | edit | update changes the edited setting" "1234	Partition	cpu" \
   "$("$S" list settings 1234 | sed 's/	Partition	gpu$/	Partition	cpu/' | "$S" update)"
+check "and sends that alone" has "$(grep '^scontrol update' "$STUB_LOG" | tail -1)" "scontrol update JobId=1234 Partition=cpu"
+printf 'JobId=1235 JobName=x SubmitLine=sbatch --wrap=case $I in\n0) echo ;;\nesac WorkDir=/w\nJobId=1236 JobName=y WorkDir=/other\n' >"$STUBS/job.1235"
+same "a submit line of several lines ends no record, and the first record of an array is read" "/w" \
+  "$("$S" list settings 1235 | awk -F'\t' '$2 == "WorkDir" { print $3 }')"
 "$S" update 1234 Bogus=1 2>/dev/null && rc=0 || rc=$?
 check "a key outside update.keys is a usage error" test "$rc" = 2
 "$S" update </dev/null && rc=0 || rc=$?

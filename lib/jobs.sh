@@ -100,18 +100,6 @@ opt_value() {
 # script_directives SCRIPT: the words of the #SBATCH lines of a batch script, which end at its first command
 script_directives() { awk "$AWK_LOGS"'BEGIN { printf "%s", directives(ARGV[1]) }' "$1"; }
 
-# GPU_TAIL: the end of the job text of gpu_wrap, after the command
-GPU_TAIL='; r=$?; kill $! 2>/dev/null; exit $r'
-
-# gpu_wrap DIR SECONDS CMD...: the job text that runs CMD and appends a GPU sample every SECONDS to DIR/<job>.gpu.tsv,
-# or for a task of an array to DIR/<job>_<task>.gpu.tsv, so that no two nodes append to one file
-gpu_wrap() {
-  local dir=$1 s=$2 q
-  shift 2
-  q=$(shq "$@")
-  printf '%s' '( while :; do nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits | sed "s/, /\t/g; s/^/$(date +%s)\t${SLURM_ARRAY_TASK_ID:--}\t$(hostname -s)\t/" >>"'"$dir"'/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}${SLURM_ARRAY_TASK_ID:+_$SLURM_ARRAY_TASK_ID}.gpu.tsv"; sleep '"$s"'; done ) & '"$q$GPU_TAIL"
-}
-
 # submit_lines: the commands on stdin, one per line, in the -- form: one line runs as `sh -c LINE`, several as one
 # array whose task i runs line i + 1; the job is named after the first command
 submit_lines() {
@@ -129,8 +117,8 @@ submit_lines() {
   text=${lines[0]}
   if [ "$n" -gt 1 ]; then
     text='case $SLURM_ARRAY_TASK_ID in'
-    for i in "${!lines[@]}"; do text+=$'\n'"$i) exec sh -c $(shq "${lines[i]}") ;;"; done
-    text+=$'\n*) exit 2 ;;\nesac'
+    for i in "${!lines[@]}"; do text+=" $i) exec sh -c $(shq "${lines[i]}") ;;"; done
+    text+=' *) exit 2 ;; esac'
     SB_OPTS+=("--array=0-$((n - 1))")
   fi
   SB_CMD=(sh -c "$text") SB_FORM=cmd
@@ -138,7 +126,7 @@ submit_lines() {
 
 cmd_submit() {
   local -a all=() logs=() cmd=() dirs=() opts=()
-  local L day root id line rc=0 gpu= a o w= tmp comment= days=
+  local L day root id line rc=0 gpu= a o w= tmp comment=
   case ${1-} in -h | --help) help submit; return 0 ;; esac
   root=$(project_root)
   submit_parse "$@"
@@ -183,8 +171,7 @@ cmd_submit() {
   fi
   if [ "$SB_FORM" = cmd ]; then
     gpu=$(conf logs.gpu_seconds)
-    if [ -n "$gpu" ] && [[ $day != *[\"\$\`\\]* ]]; then SB_OPTS+=("--wrap=$(gpu_wrap "$day" "$gpu" "${SB_CMD[@]}")")
-    else SB_OPTS+=("--wrap=exec $(shq "${SB_CMD[@]}")"); fi
+    SB_OPTS+=("--wrap=${gpu:+sh $(shq "$SLURMCTL_HOME/lib/sampler.sh" "$day" "$gpu") & }exec $(shq "${SB_CMD[@]}")")
   fi
   # the wrap goes last, so that all of the submit line Slurm keeps after --wrap= is its text
   for a in ${SB_OPTS[@]+"${SB_OPTS[@]}"}; do case $a in --comment=*) ;; --wrap=*) w=$a ;; *) opts+=("$a") ;; esac; done
@@ -192,37 +179,30 @@ cmd_submit() {
   cmd=(sbatch --parsable "--comment=$comment" ${logs[@]+"${logs[@]}"} ${opts[@]+"${opts[@]}"})
   [ "$SB_FORM" != script ] || cmd+=("$SB_SCRIPT" ${SB_ARGS[@]+"${SB_ARGS[@]}"})
   if [ "$DRY" = 1 ]; then shq "${cmd[@]}"; return 0; fi
-  # the packer removes no day folder while a submit holds this lock, from making its folder until its job is queued
-  if [ ${#logs[@]} -gt 0 ] || [ -n "$gpu" ]; then
-    mkdir -p "$L"
-    hold "$L/.days.lock" "$L" -s
-    days=$HELD
-    mkdir -p "$day"
-  fi
-  line=$("${cmd[@]}") || rc=$?
+  if [ ${#logs[@]} -gt 0 ] || [ -n "$gpu" ]; then mkdir -p "$day"; fi
+  line=$(wrap "${cmd[@]}") || rc=$?
   id=${line%%$'\n'*} id=${id%%;*}
   [[ ! $id =~ ^[0-9]+$ ]] || printf '%s\n' "$id"
-  [ -z "$days" ] || exec {days}>&-
   return $rc
 }
 
 cmd_cancel() {
   parse_args cancel "$@"
   local -a ids ok=()
-  local id st rc=0 queue
+  local id st rc=0 queue i
   mapfile -t ids < <(input_ids)
   [ ${#ids[@]} -gt 0 ] || return 0
   for id in "${ids[@]}"; do valid_id "$id" || usage_error "cancel: not a job id: $id"; done
   # an id the user's queue lacks is an error, and the others are cancelled
-  if queue=$(squeue -u "$USER" -h -r -o '%i %F' </dev/null 2>/dev/null); then
+  if queue=$(wrap squeue -u "$USER" -h -r -o '%i %F %A' </dev/null 2>/dev/null); then
     while IFS=$'\t' read -r st id; do
       if [ "$st" = ok ]; then ok+=("$id"); else say "cancel: no queued job $id$(tr ' ' '\n' <<<"$queue" | sort -u | nearest "$id")"; rc=1; fi
     done < <(printf '%s\n' "${ids[@]}" | awk -v q="$queue" '
-      BEGIN { n = split(q, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, " "); have[f[1]] = 1; have[f[2]] = 1 } }
+      BEGIN { n = split(q, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, " "); have[f[1]] = 1; have[f[2]] = 1; have[f[3]] = 1 } }
       { j = $0; sub(/_.*/, "", j); print (($0 in have) || ($0 ~ /_\[/ && (j in have)) ? "ok" : "no") "\t" $0 }')
   else ok=("${ids[@]}"); fi
   [ ${#ok[@]} -gt 0 ] || return $rc
-  if [ "$DRY" = 0 ]; then printf '%s\n' "${ok[@]}" | xargs -r -n 500 scancel || rc=1; fi
+  for ((i = 0; i < ${#ok[@]} && DRY == 0; i += 500)); do wrap scancel "${ok[@]:i:500}" || rc=1; done
   printf '%s\n' "${ok[@]}"
   return $rc
 }
@@ -295,10 +275,9 @@ submit_words() {
     out+=("$w")
   done
   if [ "$has_wrap" = 1 ]; then
-    if [[ $wrap == "exec "* ]] && unshq "${wrap#exec }"; then out+=(-- "${SHQ_WORDS[@]}")
-    elif [[ $wrap == "( while :; do nvidia-smi "*"$GPU_TAIL" ]] && rest=${wrap#*"; done ) & "} && unshq "${rest%"$GPU_TAIL"}"; then
-      out+=(-- "${SHQ_WORDS[@]}")
-    else out+=("--wrap=$wrap"); fi
+    rest=$wrap
+    [[ $wrap != "sh "*"/sampler.sh "* ]] || rest=${wrap#*" & "}
+    if [[ $rest == "exec "* ]] && unshq "${rest#exec }"; then out+=(-- "${SHQ_WORDS[@]}"); else out+=("--wrap=$wrap"); fi
   else
     [ "$at" -lt "$n" ] || return 1
     out+=("${words[at]}")
@@ -309,17 +288,21 @@ submit_words() {
 
 cmd_resubmit() {
   parse_args resubmit "$@"
-  local id job rows rec wd comment line commit head list rc=0
+  local id all rows rec wd comment line commit head list rc=0 n=0
   local -a ids words
-  # every id is read before the first submit, which holds the lock of the day folders
   mapfile -t ids < <(input_ids)
+  ARGS=()
   for id in ${ids[@]+"${ids[@]}"}; do
-    valid_id "$id" || { say "resubmit: not a job id: $id"; rc=1; continue; }
-    job=${id%%_*}
-    rows=$(sacct -X -n -P "--delimiter=$TAB" -j "$job" -o JobID,State,WorkDir,Comment,SubmitLine </dev/null | sacct_join) ||
-      { say "$id: sacct failed"; rc=1; continue; }
-    rec=$(JOB=$job awk -F'\t' '{ j = $1; sub(/_.*/, "", j) } j "" == ENVIRON["JOB"] "" { print; exit }' <<<"$rows")
-    [ -n "$rec" ] || { say "resubmit: no job $id in accounting$(cached jobs | nearest "$id")"; rc=1; continue; }
+    if valid_id "$id"; then ARGS+=("$id"); else say "resubmit: not a job id: $id"; rc=1; fi
+  done
+  [ ${#ARGS[@]} -gt 0 ] || return $rc
+  task_ids
+  acct_jobs resubmit "${ARGS[@]}"
+  all=$(accounting A JobID,State,WorkDir,Comment,SubmitLine -X "${ACCT[@]}" | cut -f2-) || die "resubmit: sacct failed"
+  for id in "${ARGS[@]}"; do
+    rows=$(JOB=${id%%_*} awk -F'\t' '{ j = $1; sub(/_.*/, "", j) } j "" == ENVIRON["JOB"] ""' <<<"$all")
+    [ -n "$rows" ] || { say "resubmit: no job $id in accounting$(cached jobs | nearest "$id")"; rc=1; continue; }
+    rec=${rows%%$'\n'*}
     wd=$(cut -f3 <<<"$rec") comment=$(cut -f4 <<<"$rec") line=$(cut -f5- <<<"$rec")
     line=${line//$'\037'/$'\n'}
     if [[ $id == *_* ]]; then list=${id#*_}
@@ -331,6 +314,8 @@ cmd_resubmit() {
     commit=$(C=$comment LINE=$line LC_ALL=C awk "$AWK_COMMENT"'BEGIN { printf "%s", cget(job_comment(ENVIRON["C"], ENVIRON["LINE"]), "commit") }')
     head=$(git -C "$wd" rev-parse HEAD 2>/dev/null || true)
     [ -z "$commit" ] || [ -z "$head" ] || [ "$commit" = "$head" ] || say "$id: submitted at ${commit:0:10}; HEAD is now ${head:0:10}"
+    n=$((n + 1))
+    [ $n != 9 ] || { echo_line "$((${#ARGS[@]} - 8)) times more" sbatch; ECHO=; }
     (
       cd "$wd" || exit 1
       SB_EXTRA=()
@@ -349,6 +334,22 @@ acct_jobs() {
   ACCT=(-u "$USER" -S "$from")
 }
 
+# task_ids: in ARGS the job number of one task of an array, as SLURM_JOB_ID, %j and squeue -o %A give it, becomes JOB_TASK,
+# the id that the lists print
+task_ids() {
+  local -A task=()
+  local i id raw nums=()
+  for i in ${ARGS[@]+"${ARGS[@]}"}; do [[ ! $i =~ ^[0-9]+(\..*)?$ ]] || nums+=("${i%%.*}"); done
+  [ ${#nums[@]} -gt 0 ] || return 0
+  while IFS='|' read -r id raw; do
+    [[ $id != *_* || -z $raw ]] || [ "${id%%_*}" = "$raw" ] || task[$raw]=$id
+  done < <(wrap sacct -X -n -P -j "$(printf '%s\n' "${nums[@]}" | sort -u | paste -sd,)" -o JobID,JobIDRaw </dev/null 2>/dev/null)
+  for i in "${!ARGS[@]}"; do
+    raw=${ARGS[i]%%.*}
+    [ -z "${task[$raw]-}" ] || ARGS[i]=${task[$raw]}${ARGS[i]#"$raw"}
+  done
+}
+
 # jobs_table jobs|tasks: the records of list jobs or list tasks for OPT and ARGS, from squeue and sacct; without ids
 # the jobs of this project, by the project of their comment or their working folder, unless --all
 jobs_table() {
@@ -357,11 +358,12 @@ jobs_table() {
   for a in ${ARGS[@]+"${ARGS[@]}"}; do valid_id "$a" || usage_error "list $mode: not a job id: $a"; done
   acct_jobs "list $mode" ${ARGS[@]+"${ARGS[@]}"}
   [ -z "${OPT[state]-}" ] || check_states "list $mode" "${OPT[state]}"
+  # both print 14 fields alike; then accounting has the CPUs asked for, the exit status and the end, and both end with
+  # the comment and the submit line or command
   {
-    squeue -u "$USER" -h -r -o "%F_%K$TAB%T$TAB%P$TAB%j$TAB%V$TAB%S$TAB%M$TAB%N$TAB%r$TAB-$TAB%Z$TAB-$TAB%k$TAB%o" </dev/null |
-      sed 's/^/Q\t/' || say "squeue failed; queued jobs are missing"
-    sacct -X -n -P "--delimiter=$TAB" "${ACCT[@]}" -o JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason,ExitCode,WorkDir,End,Comment,SubmitLine \
-      </dev/null | sacct_join | sed 's/^/A\t/' || say "sacct failed; ended jobs are missing"
+    queue Q "%F_%K %T %P %j %V %S %M %N %r %Z %C %q %l %k %o" || say "squeue failed; queued jobs are missing"
+    accounting A JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason,WorkDir,AllocCPUS,QOS,Timelimit,ReqCPUS,ExitCode,End,Comment,SubmitLine \
+      -X "${ACCT[@]}" || say "sacct failed; ended jobs are missing"
   } | ROOT=$root LC_ALL=C awk -F'\t' -v OFS='\t' -v mode="$mode" -v all="${OPT[all]-}" \
       -v ids="${ARGS[*]-}" -v failed="$(state_regex failed)" -v active="$(state_regex active)" "$AWK_ESC$AWK_COMMENT"'
     function t(s) { if (s ~ /^(|N\/A|Unknown|None|\(null\))$/) return "-"; sub(/T/, " ", s); return substr(s, 1, 16) }
@@ -369,26 +371,34 @@ jobs_table() {
       d = 0; if (e ~ /-/) { d = substr(e, 1, index(e, "-") - 1); e = substr(e, index(e, "-") + 1) }
       n = split(e, p, ":"); return d * 86400 + (n == 3 ? p[1] * 3600 + p[2] * 60 + p[3] : n == 2 ? p[1] * 60 + p[2] : p[1] + 0)
     }
+    # a time limit as sacct writes it, DAYS-HH:MM:SS; squeue leaves out leading zeros
+    function limit(s,   d, n, p) {
+      if (s !~ /^([0-9]+-)?[0-9]+:[0-9]+(:[0-9]+)?$/) return dash(s)
+      d = ""; if ((n = index(s, "-")) > 0) { d = substr(s, 1, n); s = substr(s, n + 1) }
+      n = split(s, p, ":"); return d sprintf("%02d:%02d:%02d", (n > 2 ? p[1] : 0), p[n - 1], p[n])
+    }
     function dash(s) { return s ~ /^(|None|None assigned|\(null\))$/ ? "-" : s }
     function row(job, tk,   k) {
       k = job SUBSEP tk
       if (k in seen) return
       seen[k] = 1; K[++nk] = k; J[nk] = job; T[nk] = tk; S[nk] = st; P[nk] = $4; N[nk] = $5; SU[nk] = t($6)
-      ST[nk] = t($7); E[nk] = $8; ND[nk] = dash($9); R[nk] = dash($10); X[nk] = dash($11); EN[nk] = t($13)
+      ST[nk] = t($7); E[nk] = $8; ND[nk] = dash($9); R[nk] = dash($10); X[nk] = (acct ? dash($16) : "-"); EN[nk] = (acct ? t($17) : "-")
+      C[nk] = dash(acct && $12 + 0 == 0 ? $15 : $12); Q[nk] = dash($13); L[nk] = limit($14)
       if (!(job in first)) { first[job] = nk; order[++nj] = job }
     }
     BEGIN { root = ENVIRON["ROOT"]
             n = split(ids, a, " "); for (i = 1; i <= n; i++) { split(a[i], p, "_"); want[p[1]] = 1; if (2 in p) wtask[p[1] SUBSEP p[2]] = 1; else wjob[p[1]] = 1 } }
     {
+      acct = ($1 == "A"); c1 = (acct ? 18 : 15)
       split($2, id, "_"); job = id[1]; tk = id[2]; if (tk == "" || tk == "N/A") tk = "-"
-      line = $15; for (i = 16; i <= NF; i++) line = line "\t" $i
+      line = $(c1 + 1); for (i = c1 + 2; i <= NF; i++) line = line "\t" $i
       gsub(/\037/, "\n", line)
-      jc = job_comment($14, line)
+      jc = job_comment($c1, line)
       if (n) { if (!(job in want)) next }
-      else if (!all && !mine(jc, $12, root)) next
+      else if (!all && !mine(jc, $11, root)) next
       if (jc != "" && (!(job in cm) || cm[job] == "")) cm[job] = jc
       st = $3; sub(/ .*/, "", st)
-      if ($1 == "A" && line != "") cmd[job] = line; else if (!(job in cmd)) cmd[job] = line
+      if (acct && line != "") cmd[job] = line; else if (!(job in cmd)) cmd[job] = line
       if (tk !~ /^\[/) { row(job, tk); next }
       r = substr(tk, 2, length(tk) - 2); sub(/%.*/, "", r); m = split(r, parts, ",")
       for (i = 1; i <= m; i++) if (split(parts[i], b, "-") == 2) { for (x = b[1]; x <= b[2]; x++) row(job, x) } else row(job, parts[i])
@@ -397,7 +407,7 @@ jobs_table() {
       for (i = 1; i <= nk; i++) {
         if (mode == "tasks") {
           if (n && !(J[i] in wjob) && !((J[i] SUBSEP T[i]) in wtask)) continue
-          print (T[i] == "-" ? J[i] : J[i] "_" T[i]), S[i], ST[i], E[i], ND[i], R[i], X[i], EN[i]
+          print (T[i] == "-" ? J[i] : J[i] "_" T[i]), S[i], ST[i], E[i], ND[i], R[i], X[i], EN[i], dash(esc(N[i])), C[i], Q[i], L[i]
           continue
         }
         j = J[i]; c[j]++; if (T[i] != "-") arr[j] = 1
@@ -414,7 +424,7 @@ jobs_table() {
       for (o = 1; o <= nj; o++) {
         j = order[o]; f = first[j]; k = cget(cm[j], "commit")
         s = run[j] ? "RUNNING" : pend[j] ? pst[j] : fail[j] ? fst[j] : (j in ost) ? ost[j] : "COMPLETED"
-        print j, s, (arr[j] ? done_[j] + 0 "/" run[j] + 0 "/" pend[j] + 0 "/" fail[j] + 0 "/" c[j] : "-"), N[f], P[f],
+        print j, s, (arr[j] ? done_[j] + 0 "/" run[j] + 0 "/" pend[j] + 0 "/" fail[j] + 0 "/" c[j] : "-"), dash(esc(N[f])), P[f],
           (j in subm ? subm[j] : "-"), (j in start ? start[j] : "-"), el[j], (j in nodes ? nodes[j] : "-"),
           (pend[j] && !run[j] ? why[j] : "-"), (k == "" ? "-" : substr(k, 1, 10)), dash(esc(cmd[j])), (cm[j] == "" ? "-" : esc(cm[j]))
       }
@@ -433,23 +443,58 @@ state_rows() {
 cmd_list_jobs() {
   parse_args "list jobs" "$@"
   local rows
+  task_ids
   rows=$(jobs_table jobs)
   state_rows "$rows" | output ID STATE TASKS NAME PARTITION SUBMITTED START ELAPSED NODES REASON COMMIT COMMAND COMMENT
   missing_ids "list jobs" "$rows"
 }
 
+TASK_HEAD=(ID STATE START ELAPSED NODES REASON EXIT END NAME CPUS QOS LIMIT)
 cmd_list_tasks() {
   parse_args "list tasks" "$@"
   local rows
+  task_ids
   rows=$(jobs_table tasks)
-  state_rows "$rows" | output ID STATE START ELAPSED NODES REASON EXIT END
+  state_rows "$rows" | output "${TASK_HEAD[@]}"
   missing_ids "list tasks" "$rows"
 }
 
-# job_settings ID: KEY TAB VALUE for each setting `scontrol show job -o` shows for a job, its first record for an array
+# cmd_watch: the record of list tasks of each task that is in another state than at the last look, until all have ended; a
+# task that neither squeue nor sacct shows at a look keeps its state
+cmd_watch() {
+  parse_args watch "$@"
+  local rows row state seconds ended HEADED= rc=0
+  local -a new
+  local -A states=()
+  mapfile -t ARGS < <(input_ids)
+  [ ${#ARGS[@]} -gt 0 ] || return 0
+  task_ids
+  ended=$(state_regex ended) seconds=${CONF[watch.seconds]:-${DEF[watch.seconds]}}
+  NOTE="every $seconds s"
+  while :; do
+    rows=$(jobs_table tasks) new=()
+    [ -n "$HEADED" ] || missing_ids watch "$rows" || rc=1
+    while IFS= read -r row; do
+      state=${row#*"$TAB"} state=${state%%"$TAB"*}
+      [ -z "$row" ] || [ "${states[${row%%"$TAB"*}]-}" = "$state" ] || { states[${row%%"$TAB"*}]=$state; new+=("$row"); }
+    done <<<"$rows"
+    [ ${#states[@]} -gt 0 ] || return 1
+    # on a terminal the first two columns are wide enough for the records to come
+    [ ${#new[@]} -eq 0 ] || printf '%s\n' "${new[@]}" | show 'ID          ' 'STATE        ' "${TASK_HEAD[@]:2}"
+    printf '%s\n' "${states[@]}" | grep -vE "$ended" >/dev/null || break
+    HEADED=1 ECHO=
+    sleep "$seconds"
+  done
+  [ $rc = 0 ] && ! printf '%s\n' "${states[@]}" | grep -vx COMPLETED >/dev/null
+}
+
+# job_settings ID: KEY TAB VALUE for each setting `scontrol show job -o` shows for a job, its first record for an array; a
+# newline of a value stands as a blank
 job_settings() {
-  { scontrol show job -o "$1" </dev/null 2>/dev/null || true; } | awk -v OFS='\t' '
-    NR == 1 { n = split($0, t, " ")
+  { wrap scontrol show job -o "$1" </dev/null 2>/dev/null || true; } | awk -v OFS='\t' '
+    /^JobId=/ && NR > 1 { exit }
+    { all = all " " $0 }
+    END { n = split(all, t, " ")
       for (i = 1; i <= n; i++)
         if (match(t[i], /^[A-Za-z][A-Za-z0-9_\/:]*=/)) { k[++m] = substr(t[i], 1, RLENGTH - 1); v[m] = substr(t[i], RLENGTH + 1) }
         else if (m) v[m] = v[m] " " t[i]
@@ -460,15 +505,16 @@ job_settings() {
 project_jobs() {
   local root
   root=$(project_root)
-  squeue -u "$USER" -h -o "%F$TAB%Z$TAB%k" </dev/null | ROOT=$root LC_ALL=C awk -F'\t' "$AWK_COMMENT"'
+  queue Q "%F %Z %k" | ROOT=$root LC_ALL=C awk -F'\t' "$AWK_COMMENT"'
     BEGIN { root = ENVIRON["ROOT"] }
-    mine(job_comment($3, ""), $2, root) && !seen[$1]++ { print $1 }' | sort -n
+    mine(job_comment($4, ""), $3, root) && !seen[$2]++ { print $2 }' | sort -n
 }
 
 cmd_list_settings() {
   parse_args "list settings" "$@"
   local id out rows= rc=0 given=${#ARGS[@]}
   [ "$given" -gt 0 ] || mapfile -t ARGS < <(project_jobs)
+  if [ ${#ARGS[@]} -gt 1 ]; then echo_line "${#ARGS[@]} times" scontrol show job -o ID; ECHO=; fi
   for id in ${ARGS[@]+"${ARGS[@]}"}; do
     valid_id "$id" || usage_error "list settings: not a job id: $id"
     out=$(job_settings "$id")
@@ -496,7 +542,8 @@ same_value() {
             exit !(a == b) }'
 }
 
-# update_one ID KEY=VALUE...: change the settings of one job that differ from what it has, and print each changed one
+# update_one ID KEY=VALUE...: change the settings of one job that differ from what it has, and print each changed one; with
+# WHOLE set the others are handed to scontrol too, for a site that asks for one of them, such as a time limit, each time
 update_one() {
   local id=$1 kv k v out bad=0
   local -a change=() applied=()
@@ -507,7 +554,7 @@ update_one() {
   for kv; do same_value "${kv%%=*}" "${now[${kv%%=*}]-}" "${kv#*=}" || change+=("$kv"); done
   [ ${#change[@]} -gt 0 ] || return 0
   if [ "$DRY" = 1 ]; then applied=("${change[@]}")
-  elif out=$(scontrol update "JobId=$id" "${change[@]}" </dev/null 2>&1); then applied=("${change[@]}")
+  elif out=$({ [ -z "${WHOLE-}" ] || change=("$@"); wrap scontrol update "JobId=$id" "${change[@]}"; } </dev/null 2>&1); then applied=("${change[@]}")
   else
     # scontrol can fail on one key, as on a time limit the QOS refuses for running tasks, and still apply the others
     now=()
@@ -535,7 +582,7 @@ check_pair() {
 
 cmd_update() {
   parse_args update "$@"
-  local a id k v rc=0 i refreshed=0
+  local a id k v rc=0 i refreshed=0 WHOLE=
   local -a ids=() pairs=() recs=()
   local -A skeys=()
   if [ ${#ARGS[@]} -gt 0 ]; then
@@ -550,6 +597,12 @@ cmd_update() {
       fi
     done
     [ ${#ids[@]} -gt 0 ] && [ ${#pairs[@]} -gt 0 ] || usage_error "update: give ID... KEY=VALUE..."
+    WHOLE=1
+    if [ ${#ids[@]} -gt 1 ]; then
+      echo_line "${#ids[@]} times" scontrol show job -o ID
+      [ "$DRY" = 1 ] || echo_line "${#ids[@]} times" scontrol update JobId=ID "${pairs[@]}"
+      ECHO=
+    fi
     for id in "${ids[@]}"; do update_one "$id" "${pairs[@]}" || rc=1; done
     return $rc
   fi
@@ -563,7 +616,7 @@ cmd_update() {
     check_pair "$k" "$v"
     if [ -z "$PAIR" ]; then
       if [ -z "${skeys[$k]+set}" ] && [ "$refreshed" = 0 ]; then
-        "$SLURMCTL_SELF" list settings "$id" </dev/null >/dev/null 2>&1 || true
+        (CACHED=settings; cmd_list_settings "$id") </dev/null >/dev/null 2>&1 || true
         refreshed=1 skeys=()
         while IFS= read -r a; do [ -z "$a" ] || skeys[$a]=1; done < <(cached settings 2)
       fi
@@ -573,6 +626,8 @@ cmd_update() {
     fi
     recs+=("$id" "$PAIR")
   done
+  id=$(for ((i = 0; i < ${#recs[@]}; i += 2)); do echo "${recs[i]}"; done | uniq | wc -l)
+  if [ "$id" -gt 4 ]; then echo_line "$id times" scontrol show job -o ID; echo_line "$id times" scontrol update JobId=ID KEY=VALUE; ECHO=; fi
   for ((i = 0; i < ${#recs[@]}; i += 2)); do
     if [ ${#pairs[@]} -gt 0 ] && [ "${recs[i]}" != "$id" ]; then update_one "$id" "${pairs[@]}" || rc=1; pairs=(); fi
     id=${recs[i]} pairs+=("${recs[i + 1]}")

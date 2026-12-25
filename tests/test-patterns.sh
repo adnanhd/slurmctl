@@ -18,7 +18,7 @@ for v in "${WORDS[@]}"; do
 done
 
 # a typed state is a word: no glob of the file names here, and no pattern
-printf '%s\n' "1002	RUNNING	gpu	b	2026-12-01T10:00:00	2026-12-01T10:01:00	0:10	node1	None	-	/w	/w/b.sh" >"$STUBS/squeue.out"
+echo "1002@@RUNNING@@gpu@@b@@2026-12-01T10:00:00@@2026-12-01T10:01:00@@0:10@@node1@@None@@/w@@1@@normal@@1:00@@(null)@@/w/b.sh" >"$STUBS/squeue.out"
 touch "$SANDBOX/work/RUNNING"
 for v in 'RUN*' 'RUN.*' 'R[U]NNING' 'RUN/' 'RUN\\' $'RUN\tNING' $'RUN\nNING'; do
   q=$(printf %q "$v")
@@ -76,6 +76,8 @@ rm "$STUBS/sacct.helpformat"
 # the words of a submit line read back as shq wrote them; any other job text goes as it is, and nothing in a submit
 # line runs here
 printf '#!/bin/bash\necho hi\n' >run.slurm
+mkdir -p "$XDG_CONFIG_HOME/slurmctl"
+printf '[logs]\ngpu_seconds = ""\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"
 table "$STUBS/sacct.db" JobID State WorkDir Comment SubmitLine
 printf '%s\t%s\t%s\t\t%s\n' 300_1 FAILED "$work" "sbatch --array=0-1 --wrap=exec run.slurm 'a b' 'it'\''s' '\$HOME' 'x\\y' 'l"$'\036'"m'" \
   301_1 FAILED "$work" 'sbatch --array=0-1 --wrap=exec run.slurm $(touch${IFS}pwned) `touch pwned2`' \

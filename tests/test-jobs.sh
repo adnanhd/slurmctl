@@ -17,10 +17,12 @@ printf '#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH -J sweep  # the name\necho hi\
 printf '#!/bin/bash\n#SBATCH -o custom-%%j.log\necho hi\n' >custom.slurm
 printf '#!/bin/bash\n#SBATCH --comment=row=s1\necho hi\n' >commented.slurm
 printf 'ClusterName = truba\n' >"$STUBS/scontrol.out"
+mkdir -p "$XDG_CONFIG_HOME/slurmctl"
+printf '[logs]\ngpu_seconds = ""\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"
 table "$STUBS/sacct.db" JobID JobIDRaw State Partition JobName Submit Start End Elapsed NodeList Reason ExitCode WorkDir \
   Comment SubmitLine
 table "$STUBS/squeue.db" JobArrayID ArrayJobID ArrayTaskID JobID State Partition Name SubmitTime StartTime TimeUsed \
-  NodeList Reason WorkDir Command Comment
+  NodeList Reason WorkDir Command Comment CPUs QOS TimeLimit
 echo 4242 >"$STUBS/sbatch.out"
 last() { grep "^$1" "$STUB_LOG" | tail -1; }
 # line_of CALL: a logged call as Slurm keeps its submit line, its words joined by spaces
@@ -135,8 +137,8 @@ check "40 random word lists survive shq and eval" test "$bad" = 0
 # and three jobs sent with the batch command itself: 4310 from this folder, its comment in its submit line, 4311 from
 # another folder that its comment names as its project, kept in the comment field, and 4312 of another project
 rows "$STUBS/squeue.db" \
-  "4242_2|4242|2|42422|RUNNING|gpu|sweep|${today}T10:00:00|${today}T10:05:00|1:00|node1|None|$work|$work/run.slurm|" \
-  "4242_3|4242|3|4242|PENDING|gpu|sweep|${today}T10:00:00|${today}T12:00:00|0:00||Priority|$work|$work/run.slurm|" \
+  "4242_2|4242|2|42422|RUNNING|gpu|sweep|${today}T10:00:00|${today}T10:05:00|1:00|node1|None|$work|$work/run.slurm||16|long|6:00:00" \
+  "4242_3|4242|3|4242|PENDING|gpu|sweep|${today}T10:00:00|${today}T12:00:00|0:00||Priority|$work|$work/run.slurm||16|long|3-00:00:00" \
   "5000|5000||5000|PENDING|cpu|other|${today}T09:00:00|N/A|0:00||Resources|/elsewhere|/elsewhere/x.sh|"
 rows "$STUBS/sacct.db" \
   "4242_0|42420|COMPLETED|gpu|sweep|${today}T10:00:00|${today}T10:01:00|${today}T10:05:00|00:04:00|node2|None|0:0|$work||$line4242" \
@@ -158,7 +160,7 @@ same "a job sent with the batch command itself shows with its submit line and co
   "$(grep '^4310	' <<<"$jobs")"
 same "a comment accounting keeps is read from there" "row=r8,project=$work" "$(grep '^4311	' <<<"$jobs" | cut -f13)"
 same "a cancelled job keeps its state" "CANCELLED" "$(grep '^4300	' <<<"$jobs" | cut -f2)"
-same "list tasks shows a job only accounting knows" "4310	COMPLETED	$today 09:00	00:00:55	node4	-	0:0	$today 09:01" "$("$S" list tasks 4310)"
+same "list tasks shows a job only accounting knows" "4310	COMPLETED	$today 09:00	00:00:55	node4	-	0:0	$today 09:01	raw	-	-	-" "$("$S" list tasks 4310)"
 all=$("$S" list jobs --all)
 same "list jobs --all adds the jobs of other projects, unknown start as -" "5000	PENDING	-	other	cpu	$today 09:00	-" \
   "$(grep '^5000	' <<<"$all" | cut -f1-7)"
@@ -168,7 +170,10 @@ tasks=$("$S" list tasks 4242)
 same "list tasks prints each task once" "4242_0 COMPLETED|4242_1 FAILED|4242_2 RUNNING|4242_3 PENDING" \
   "$(cut -f1,2 <<<"$tasks" | tr '\t\n' ' |' | sed 's/|$//')"
 same "a pending task shows its expected start" "$today 12:00" "$(grep '^4242_3' <<<"$tasks" | cut -f3)"
-same "list tasks ID_TASK keeps that task" "4242_1	FAILED	$today 10:01	00:02:00	node3	-	1:0	$today 10:03" "$("$S" list tasks 4242_1)"
+same "a task ends with its name, CPUs, QOS and time limit, the limit as accounting writes it" "sweep 16 long 06:00:00|sweep 16 long 3-00:00:00" \
+  "$(grep -e '^4242_2' -e '^4242_3' <<<"$tasks" | cut -f9- | tr '\t\n' ' |' | sed 's/|$//')"
+same "list tasks --all adds the tasks of other projects" 5000 "$("$S" list tasks --all --state pending | cut -f1 | grep -v '^4242')"
+same "list tasks ID_TASK keeps that task" "4242_1	FAILED	$today 10:01	00:02:00	node3	-	1:0	$today 10:03	sweep	-	-	-" "$("$S" list tasks 4242_1)"
 same "an ended task shows its end, a running or pending one -" "$today 10:05|-|-" \
   "$(grep -e '^4242_0' -e '^4242_2' -e '^4242_3' <<<"$tasks" | cut -f8 | paste -sd'|')"
 
