@@ -5,8 +5,8 @@ set -u
 sandbox
 os='OS=Linux 5.14.0-427 #1 SMP PREEMPT_DYNAMIC Wed May 1 19:11:28 UTC 2024 '
 printf '%s\n' \
-  "NodeName=kolyoz1 CPUAlloc=16 CPUTot=64 Gres=gpu:4 ${os} RealMemory=1031257 AllocMem=224000 State=MIXED Partitions=gpu,debug CfgTRES=cpu=64,mem=1031257M,billing=64,gres/gpu=4 AllocTRES=cpu=16,mem=224000M,gres/gpu=1" \
-  "NodeName=kolyoz10 CPUAlloc=0 CPUTot=64 Gres=gpu:4 RealMemory=1031257 AllocMem=0 State=IDLE+DRAIN Partitions=gpu CfgTRES=cpu=64,mem=1031257M,billing=64,gres/gpu=4 AllocTRES=" \
+  "NodeName=kolyoz1 CPUAlloc=16 CPUTot=64 AvailableFeatures=H100,nvme ActiveFeatures=H100,nvme Gres=gpu:4 GresUsed=gpu:1 ${os} RealMemory=1031257 AllocMem=224000 State=MIXED Partitions=gpu,debug CfgTRES=cpu=64,mem=1031257M,billing=64,gres/gpu=4 AllocTRES=cpu=16,mem=224000M,gres/gpu=1" \
+  "NodeName=kolyoz10 CPUAlloc=0 CPUTot=64 AvailableFeatures=(null) Gres=gpu:rtx3090:3(S:0-1),shard:8,gpu:titanx:1 GresUsed=gpu:rtx3090:2(IDX:0,2),shard:0,gpu:titanx:0(IDX:N/A) RealMemory=1031257 AllocMem=0 State=IDLE+DRAIN Partitions=gpu CfgTRES=cpu=64,mem=1031257M,billing=64,gres/gpu=4 AllocTRES=" \
   "NodeName=cpu3 CPUAlloc=0 CPUTot=128 RealMemory=500000 AllocMem=0 State=IDLE Partitions=cpu CfgTRES=cpu=128,mem=500000M,billing=128 AllocTRES=" \
   >"$STUBS/scontrol.out"
 printf '%s\n' 'kolyoz1|gpu*|mixed|none' 'kolyoz1|debug|mixed|none' 'kolyoz10|gpu*|drained*|disk failed|replaced' 'cpu3|cpu|idle|none' >"$STUBS/sinfo.nodes"
@@ -24,13 +24,14 @@ chmod +x "$SANDBOX/bin/sinfo"
 
 nodes=$("$S" list nodes)
 same "list nodes prints a node once, with its partitions, state and free resources" \
-  "kolyoz1	gpu,debug	mixed	48	64	3	4	807257	1031257	-" "$(grep '^kolyoz1	' <<<"$nodes")"
+  "kolyoz1	gpu,debug	mixed	48	64	3	4	807257	1031257	-	gpu:1/4	H100,nvme" "$(grep '^kolyoz1	' <<<"$nodes")"
 same "a node that takes no jobs has nothing free, and its reason" \
-  "kolyoz10	gpu	drained*	0	64	0	4	0	1031257	disk failed|replaced" "$(grep '^kolyoz10	' <<<"$nodes")"
+  "kolyoz10	gpu	drained*	0	64	0	4	0	1031257	disk failed|replaced" "$(grep '^kolyoz10	' <<<"$nodes" | cut -f1-10)"
+same "its GPUs stand by type, those in use before all of them" "rtx3090:2/3,titanx:0/1	-" "$(grep '^kolyoz10	' <<<"$nodes" | cut -f11-)"
 same "nodes sort by name and number" "cpu3 kolyoz1 kolyoz10" "$(cut -f1 <<<"$nodes" | tr '\n' ' ' | sed 's/ $//')"
 same "--state takes the start of a state name" "kolyoz10" "$("$S" list nodes --state drain | cut -f1)"
 same "--state takes several names" "cpu3 kolyoz1" "$("$S" list nodes --state idle,mix | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
-same "list nodes NODE keeps that node" "cpu3	cpu	idle	128	128	0	0	500000	500000	-" "$("$S" list nodes cpu3)"
+same "list nodes NODE keeps that node" "cpu3	cpu	idle	128	128	0	0	500000	500000	-	-	-" "$("$S" list nodes cpu3)"
 "$S" list nodes --partition gpu >/dev/null && rc=0 || rc=$?
 check "--partition goes to sinfo, which refuses -a beside it" test "$rc $(grep '^sinfo' "$STUB_LOG" | tail -1 | cut -c1-12)" = "0 sinfo -p gpu"
 mkdir -p "$XDG_CONFIG_HOME/slurmctl"

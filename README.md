@@ -55,8 +55,8 @@ Job Commands:
   list usage [ID...]           CPU, memory, disk and GPU that a job really used
 
 Cluster Commands:
-  list nodes [NODE...]         State, partition and free CPUs, GPUs and memory
-                               of each host
+  list nodes [NODE...]         State, partition, features, GPU types, free CPUs,
+                               GPUs and memory of each host
   list partitions              State, time limit and hosts of each queue
   list qos                     Service classes that the user may submit with
   list accounts                Budgets that the user may charge

@@ -17,12 +17,20 @@ cmd_list_nodes() {
   [ ${#ARGS[@]} -eq 0 ] || [ ${#keep[@]} -gt 0 ] || return 1
   ARGS=(${keep[@]+"${keep[@]}"})
   {
-    wrap scontrol -a show node -o | sed 's/^/S\t/' || say "scontrol failed; resources are missing"
+    wrap scontrol -a -d show node -o | sed 's/^/S\t/' || say "scontrol failed; resources are missing"
     # sinfo takes -a, for the hidden partitions too, or -p, not both
     wrap sinfo "${part[@]}" -N -h -o '%N|%P|%T|%E' | sed 's/^/I\t/'
   } | FREE=",$(conf nodes.free_states)," STATES=${OPT[state]-} NODES=${ARGS[*]-} awk -F'\t' -v OFS='\t' '
     function tres(s, key,   n, i, kv) { n = split(s, kv, ","); for (i = 1; i <= n; i++) if (index(kv[i], key "=") == 1) return substr(kv[i], length(key) + 2); return 0 }
-    function dash(s) { return s == "" ? "-" : s }
+    function dash(s) { return s ~ /^(|\(null\))$/ ? "-" : s }
+    # TYPE:USED/ALL of each GPU type of a Gres value, in its order; a GPU without a type is a gpu
+    function types(all, used,   n, i, m, g, p, t, u, out) {
+      gsub(/\([^)]*\)/, "", all); gsub(/\([^)]*\)/, "", used)
+      n = split(used, g, ","); for (i = 1; i <= n; i++) { m = split(g[i], p, ":"); if (p[1] == "gpu") u[m > 2 ? p[2] : "gpu"] = p[m] }
+      n = split(all, g, ",")
+      for (i = 1; i <= n; i++) { m = split(g[i], p, ":"); if (p[1] == "gpu") { t = (m > 2 ? p[2] : "gpu"); out = out (out == "" ? "" : ",") t ":" u[t] + 0 "/" p[m] } }
+      return out
+    }
     BEGIN { free = ENVIRON["FREE"]; ns = split(ENVIRON["STATES"], want, ","); nn = split(ENVIRON["NODES"], w, " ")
             for (i = 1; i <= nn; i++) only[w[i]] = 1 }
     $1 == "S" {
@@ -31,6 +39,7 @@ cmd_list_nodes() {
         if (match(t[i], /^[A-Za-z][A-Za-z0-9_\/:]*=/)) { key = substr(t[i], 1, RLENGTH - 1); v[key] = substr(t[i], RLENGTH + 1) }
         else if (key != "") v[key] = v[key] " " t[i]
       node = v["NodeName"]; cpus[node] = v["CPUTot"]; calloc[node] = v["CPUAlloc"]; mem[node] = v["RealMemory"]
+      kinds[node] = types(v["Gres"], v["GresUsed"]); feats[node] = v["AvailableFeatures"]
       malloc[node] = v["AllocMem"]; gpus[node] = tres(v["CfgTRES"], "gres/gpu"); galloc[node] = tres(v["AllocTRES"], "gres/gpu")
       delete v; next
     }
@@ -49,9 +58,9 @@ cmd_list_nodes() {
         n = order[i]; f = index(free, "," st[n] ",") > 0
         print n, parts[n], st[n], (n in cpus ? (f ? cpus[n] - calloc[n] : 0) : "-"), dash(cpus[n]),
           (n in cpus ? (f ? gpus[n] - galloc[n] : 0) : "-"), dash(gpus[n]),
-          (n in cpus ? (f ? mem[n] - malloc[n] : 0) : "-"), dash(mem[n]), reason[n]
+          (n in cpus ? (f ? mem[n] - malloc[n] : 0) : "-"), dash(mem[n]), reason[n], dash(kinds[n]), dash(feats[n])
       }
-    }' | sort -t "$TAB" -k1,1V | output NODE PARTITION STATE CPUS_FREE CPUS GPUS_FREE GPUS MEM_FREE_MB MEM_MB REASON
+    }' | sort -t "$TAB" -k1,1V | output NODE PARTITION STATE CPUS_FREE CPUS GPUS_FREE GPUS MEM_FREE_MB MEM_MB REASON GPU_TYPES FEATURES
   return $rc
 }
 

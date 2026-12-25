@@ -22,7 +22,7 @@ cmd	list tasks	[--all] [--state STATE] [--since DATE] [ID...]	State, time, node,
 cmd	list settings	[ID...]	Everything that scontrol knows about a job
 cmd	list usage	[--gpu] [ID...]	CPU, memory, disk and GPU that a job really used
 group	Cluster Commands
-cmd	list nodes	[--partition PART] [--state NODESTATE] [NODE...]	State, partition and free CPUs, GPUs and memory of each host
+cmd	list nodes	[--partition PART] [--state NODESTATE] [NODE...]	State, partition, features, GPU types, free CPUs, GPUs and memory of each host
 cmd	list partitions		State, time limit and hosts of each queue
 cmd	list qos		Service classes that the user may submit with
 cmd	list accounts		Budgets that the user may charge

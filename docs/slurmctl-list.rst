@@ -66,7 +66,7 @@ usage
       See below
 
 nodes
-   node, partitions, state, free CPUs, CPUs, free GPUs, GPUs, free memory, memory, reason
+   node, partitions, state, free CPUs, CPUs, free GPUs, GPUs, free memory, memory, reason, GPU types, features
 
    state
       As sinfo prints it, such as idle, mixed or drained
@@ -74,6 +74,8 @@ nodes
       0 in a state that is not in ``nodes.free_states``
    memory
       Megabytes, as free memory is
+   GPU types
+      ``TYPE:USED/ALL`` for each type, gpu for one without a name
 
 partitions
    partition, availability, time limit, nodes, CPUs

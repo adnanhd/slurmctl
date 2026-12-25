@@ -128,7 +128,8 @@ does not list.</p>
 <dl>
 <dt><strong>list nodes</strong> [NODE...]</dt>
 <dd>
-<p>State, partition and free CPUs, GPUs and memory of each host</p>
+<p>State, partition, features, GPU types, free CPUs, GPUs and memory of
+each host</p>
 </dd>
 <dt><strong>list partitions</strong></dt>
 <dd>
@@ -525,9 +526,10 @@ flags</p>
 <div class="line-block"><strong>nodes</strong> [--partition PART]
 [--state NODESTATE] [NODE...]</div>
 <blockquote>
-<p>State, partition and free CPUs, GPUs and memory of each host.</p>
+<p>State, partition, features, GPU types, free CPUs, GPUs and memory of
+each host.</p>
 <p>Fields: node, partitions, state, free CPUs, CPUs, free GPUs, GPUs,
-free memory, memory, reason</p>
+free memory, memory, reason, GPU types, features</p>
 <dl>
 <dt>state</dt>
 <dd>
@@ -540,6 +542,11 @@ free memory, memory, reason</p>
 <dt>memory</dt>
 <dd>
 <p>Megabytes, as free memory is</p>
+</dd>
+<dt>GPU types</dt>
+<dd>
+<p><code>TYPE:USED/ALL</code> for each type, gpu for one without a
+name</p>
 </dd>
 </dl>
 </blockquote>
@@ -1341,6 +1348,6 @@ gpu_seconds = 10</code></pre>
 <p><strong>slurmctl</strong>(1), <strong>sdmr-glossary</strong>(7)</p>
 </main>
 <footer><span>slurmctl
-v0.2.2-66-g4d6dc0a-dirty</span><span>2026-12-26</span><span>SLURMCTL(1)</span></footer>
+v0.2.2-67-g7fb57c3-dirty</span><span>2026-12-26</span><span>SLURMCTL(1)</span></footer>
 </body>
 </html>
