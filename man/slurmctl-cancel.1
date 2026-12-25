@@ -1,4 +1,4 @@
-.TH "SLURMCTL\-CANCEL" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.TH "SLURMCTL\-CANCEL" "1" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "User Commands"
 .ds AD l
 .nr HY 0
 .nh
@@ -39,6 +39,13 @@ Cancel a job and one task of another:
 .RS 4n
 .EX
 slurmctl cancel 1234 1250_7
+.EE
+.RE
+.PP
+Cancel the waiting tasks of a job:
+.RS 4n
+.EX
+slurmctl list tasks \-\-state pending 1234 | slurmctl cancel
 .EE
 .RE
 .SH SEE ALSO

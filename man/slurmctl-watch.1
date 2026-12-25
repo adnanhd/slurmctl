@@ -1,0 +1,69 @@
+.TH "SLURMCTL\-WATCH" "1" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "User Commands"
+.ds AD l
+.nr HY 0
+.nh
+.ad l
+.ss 12 0
+.nr IN 5n
+.SH NAME
+slurmctl\-watch \- wait for jobs, and print each task when its state
+changes
+.SH SYNOPSIS
+.PP
+\f[B]slurmctl watch\f[R] [ID...]
+.SH DESCRIPTION
+Waits for jobs.
+It asks squeue and sacct for the tasks of the ids every
+\f[CR]watch.seconds\f[R] seconds and prints a task when its state has
+changed since the last look.
+It ends when all of them have ended.
+.PP
+A command that acts takes ids as arguments, else the first field of each
+line on standard input.
+With neither it does nothing.
+.PP
+At the first look every task is printed.
+A task that Slurm does not show at a later look, as when squeue fails,
+keeps its state and is still waited for.
+.PP
+An id that no job has is named, and the others are waited for.
+.SH OPTIONS
+.PD 0
+.TP 4n
+\f[B]\f[CB]ID\f[B]\f[R]
+Job, or JOB_TASK for one task of an array
+.PD
+.SH OUTPUT
+The record of \f[CR]list tasks\f[R] for each task at the first look, and
+again at each change of its state.
+.SH EXIT STATUS
+.PD 0
+.TP 3n
+0
+Every task completed
+.TP 3n
+1
+A task did not complete, or an id matched no job
+.TP 3n
+2
+A wrong command, option, argument or setting
+.PD
+.SH EXAMPLES
+Wait for a job, then read its output:
+.RS 4n
+.EX
+slurmctl watch 1234 && slurmctl cat 1234
+.EE
+.RE
+.PP
+Wait for the jobs of this project:
+.RS 4n
+.EX
+slurmctl list jobs \-\-state active | slurmctl watch
+.EE
+.RE
+.SH SEE ALSO
+\f[B]slurmctl\f[R](1), \f[B]slurmctl\-list\f[R](1),
+\f[B]slurmctl\-cat\f[R](1), \f[B]slurmctl\f[R](5), \f[B]squeue\f[R](1),
+\f[B]sacct\f[R](1)
+.\" page of slurmctl, made by make docs

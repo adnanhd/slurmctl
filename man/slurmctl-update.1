@@ -1,4 +1,4 @@
-.TH "SLURMCTL\-UPDATE" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.TH "SLURMCTL\-UPDATE" "1" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "User Commands"
 .ds AD l
 .nr HY 0
 .nh
@@ -25,9 +25,15 @@ Any other key is an error, except in a record whose key
 \f[CR]list settings\f[R] shows; such a record is skipped.
 So the whole list can be edited and fed back.
 .PP
-A value that means what the job already has is skipped, as a time limit
-in minutes or in the form of scontrol, or memory with or without its
-unit.
+A value that means what the job already has is no change, as a time
+limit in minutes or in the form of scontrol, or memory with or without
+its unit.
+A job without a change is left alone.
+.PP
+Of the settings typed as \f[CR]KEY=VALUE\f[R] all go to scontrol when
+one of them changes, since some clusters ask for the time limit in each
+change.
+Of records only the changes do.
 .PP
 A value of a key named in \f[CR]update.values\f[R], such as a partition,
 must be one that Slurm lists.

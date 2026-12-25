@@ -1,5 +1,5 @@
 '\" t
-.TH "SLURMCTL" "5" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "File Formats"
+.TH "SLURMCTL" "5" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "File Formats"
 .ds AD l
 .nr HY 0
 .nh
@@ -19,6 +19,55 @@ An unknown key, a bad number or an unknown value of a list of kinds is
 an error that names the closest spelling.
 \f[CR]slurmctl list config\f[R] prints each value in force and its file.
 .SH SETTINGS
+.SS General
+These keys stand at the top of a file.
+.PP
+.TS
+tab(@);
+lw(13.0n) lw(9.0n) lw(45.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]echo\f[R]
+T}@T{
+auto
+T}@T{
+Command lines: always, never, or auto for terminals
+T}
+T{
+\f[CR]echo_programs\f[R]
+T}@T{
+10 programs
+T}@T{
+Programs whose command lines are printed
+T}
+T{
+\f[CR]color\f[R]
+T}@T{
+auto
+T}@T{
+Colors: always, never, or auto for terminals
+T}
+T{
+\f[CR]colors\f[R]
+T}@T{
+command=2
+T}@T{
+Style of the command lines
+T}
+.TE
+.PP
+echo_programs holds sbatch, squeue, sacct, scontrol, scancel, sinfo,
+sstat, srun, sacctmgr and lfs.
+.PP
+colors holds the numbers of terminal colors with semicolons between
+them; 2 is dim.
 .SS jobs
 The jobs that lists and resubmit take.
 .PP
@@ -79,11 +128,11 @@ DEADLINE.
 ended holds the failed states and COMPLETED, CANCELLED, PREEMPTED and
 REVOKED.
 .SS logs
-The place and age of log files.
+The place of log files, and the GPU samples beside them.
 .PP
 .TS
 tab(@);
-lw(11.0n) lw(7.0n) lw(36.0n).
+lw(11.0n) lw(7.0n) lw(27.0n).
 T{
 Key
 T}@T{
@@ -97,36 +146,22 @@ T{
 T}@T{
 logs
 T}@T{
-Folder of the day folders and images
-T}
-T{
-\f[CR]keep_months\f[R]
-T}@T{
-12
-T}@T{
-Months of images kept
-T}
-T{
-\f[CR]keep_logs\f[R]
-T}@T{
-200000
-T}@T{
-Packed logs kept at most
+Folder of the day folders
 T}
 T{
 \f[CR]gpu_seconds\f[R]
 T}@T{
-empty
+60
 T}@T{
 Seconds between GPU samples
 T}
 .TE
-.SS pack
-The job that packs logs.
+.SS watch
+The looks of \f[CR]watch\f[R].
 .PP
 .TS
 tab(@);
-lw(9.0n) lw(13.0n) lw(23.0n).
+lw(7.0n) lw(7.0n) lw(25.0n).
 T{
 Key
 T}@T{
@@ -136,46 +171,11 @@ Effect
 T}
 _
 T{
-\f[CR]period\f[R]
+\f[CR]seconds\f[R]
 T}@T{
-month
+60
 T}@T{
-Month or week per image
-T}
-T{
-\f[CR]name\f[R]
-T}@T{
-slurmctl\-pack
-T}@T{
-Name of the job
-T}
-T{
-\f[CR]partition\f[R]
-T}@T{
-empty
-T}@T{
-Partition of the job
-T}
-T{
-\f[CR]time\f[R]
-T}@T{
-01:00:00
-T}@T{
-Time limit of the job
-T}
-T{
-\f[CR]mem\f[R]
-T}@T{
-2G
-T}@T{
-Memory of the job
-T}
-T{
-\f[CR]options\f[R]
-T}@T{
-\f[CR]\-no\-progress\f[R]
-T}@T{
-Options of mksquashfs
+Seconds between two looks
 T}
 .TE
 .SS usage
@@ -435,14 +435,14 @@ Settings of every host
 Settings of this host
 .PD
 .SH EXAMPLES
-Keep a week of jobs and sample GPUs:
+List a week of jobs, sample GPUs often:
 .RS 4n
 .EX
 [jobs]
 since = \(dq7 days ago\(dq
 
 [logs]
-gpu_seconds = \(dq60\(dq
+gpu_seconds = 10
 .EE
 .RE
 .SH SEE ALSO

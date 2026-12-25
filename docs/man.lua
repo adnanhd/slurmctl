@@ -1,8 +1,14 @@
 -- Sets the lists, tables and examples of a man page. The texts of a list stand in one column beside the terms, a term
 -- wider than WIDEST on a line of its own. A command stands below the line that announces it, four columns in. A table gets
--- column widths that fit a page of 80 columns, so tbl wraps its cells and cuts none.
+-- column widths that fit a page of 80 columns, so tbl wraps its cells and cuts none. In a page of any format a word such
+-- as SLOT@REV or https://HOST/PATH is text and no link.
+local function text_of(link)
+  local text = pandoc.utils.stringify(link)
+  return (link.target == text or link.target == "mailto:" .. text) and link.content or nil
+end
+
 if FORMAT ~= "man" then
-  return {}
+  return { { Link = text_of } }
 end
 
 local WIDEST = 28 -- the widest term that shares a line with its text
@@ -18,6 +24,11 @@ end
 -- BLOCKS as the man writer writes them with OPTIONS, without the newlines at the end
 local function man(blocks, options)
   return (pandoc.write(pandoc.Pandoc(blocks), "man", options):gsub("\n+$", ""))
+end
+
+-- INLINES on one line; the writer begins a new one after each word that ends as a sentence does, such as ID...
+local function line(inlines)
+  return (man({ pandoc.Plain(inlines) }, TAG):gsub("\n", " "))
 end
 
 local function plain(block)
@@ -36,7 +47,7 @@ local function definition_list(list, indent)
   for _, item in ipairs(list.content) do
     local term = item[1]:walk({ Code = function(code) return pandoc.Strong(code) end })
     table.insert(out, ".TP " .. indent .. "n")
-    table.insert(out, man({ pandoc.Plain(term) }, TAG))
+    table.insert(out, line(term))
     for _, blocks in ipairs(item[2]) do
       local first, rest = blocks[1], { table.unpack(blocks, 2) }
       if first then
@@ -59,8 +70,8 @@ local function kind(div)
   for _, block in ipairs(div.content) do
     if block.t == "LineBlock" then
       table.insert(out, ".PP")
-      for n, line in ipairs(block.content) do
-        table.insert(out, (n > 1 and ".br\n" or "") .. man({ pandoc.Plain(line) }, TAG))
+      for n, text in ipairs(block.content) do
+        table.insert(out, (n > 1 and ".br\n" or "") .. line(text))
       end
     elseif block.t == "BlockQuote" then
       table.insert(out, ".RS " .. DEEPER .. "n")
@@ -230,6 +241,7 @@ local function fit_all(blocks, indent)
 end
 
 function Pandoc(doc)
+  doc = doc:walk({ Link = text_of })
   fit_all(doc.blocks, 0)
   -- man runs tbl on a page that says so, and the writer misses a table inside a list that this has written
   doc:walk({ Table = function() doc.meta["has-tables"] = true end })

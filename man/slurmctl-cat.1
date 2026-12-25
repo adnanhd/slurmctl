@@ -1,4 +1,4 @@
-.TH "SLURMCTL\-CAT" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.TH "SLURMCTL\-CAT" "1" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "User Commands"
 .ds AD l
 .nr HY 0
 .nh
@@ -11,7 +11,7 @@ slurmctl\-cat \- print the output of jobs, and follow it with \-f
 .PP
 \f[B]slurmctl cat\f[R] [\-f] ID...
 .SH DESCRIPTION
-Prints the output files of jobs, plain or packed.
+Prints the output files of jobs.
 An id is a job, a task or one stream, as \f[CR]1234\f[R],
 \f[CR]1234_7\f[R] or \f[CR]1234_7.err\f[R].
 The stream \f[CR]err\f[R] is \f[CR]out\f[R] when the job named no error
@@ -21,16 +21,13 @@ A command that acts takes ids as arguments, else the first field of each
 line on standard input.
 With neither it does nothing.
 .PP
-It also prints another file of a day folder or of an image that is named
-for the id, such as \f[CR]1234.gpu.tsv\f[R].
+It also prints another file of a day folder that is named for the id,
+such as \f[CR]1234.gpu.tsv\f[R].
 .PP
 With more than one file, \f[CR]==> PATH <==\f[R] stands on standard
 error before each.
-A packed file is read with unsquashfs.
-.PP
 A pending job has no logs.
-\f[CR]\-f\f[R] keeps printing as \f[CR]tail \-F\f[R] does, and refuses a
-packed file.
+\f[CR]\-f\f[R] keeps printing as \f[CR]tail \-F\f[R] does.
 .SH OPTIONS
 .PD 0
 .TP 14n
@@ -58,5 +55,5 @@ slurmctl cat \-f 1234.out
 .RE
 .SH SEE ALSO
 \f[B]slurmctl\f[R](1), \f[B]slurmctl\-list\f[R](1),
-\f[B]slurmctl\-pack\f[R](1)
+\f[B]slurmctl\-watch\f[R](1)
 .\" page of slurmctl, made by make docs

@@ -1,4 +1,4 @@
-.TH "SLURMCTL\-SUBMIT" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.TH "SLURMCTL\-SUBMIT" "1" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "User Commands"
 .ds AD l
 .nr HY 0
 .nh
@@ -67,9 +67,9 @@ the day below \f[CR]logs.dir\f[R].
 An output or error file named by an option or by the script is used
 instead.
 .PP
-With \f[CR]logs.gpu_seconds\f[R] set, a job sent with \f[CR]\-\-\f[R] or
-as lines also writes GPU samples to \f[CR]JOB.gpu.tsv\f[R], or
-\f[CR]JOB_TASK.gpu.tsv\f[R].
+A job with a GPU that is sent with \f[CR]\-\-\f[R] or as lines also
+writes a GPU sample every \f[CR]logs.gpu_seconds\f[R] to
+\f[CR]JOB.gpu.tsv\f[R], or \f[CR]JOB_TASK.gpu.tsv\f[R].
 .PP
 \f[CR]\-\-dry\-run\f[R] after \f[CR]submit\f[R] prints the sbatch
 command and sends nothing, as \f[CR]\-n\f[R] before \f[CR]submit\f[R]
@@ -115,6 +115,13 @@ other
 The exit status of sbatch when it refuses the job
 .PD
 .SH EXAMPLES
+Send one command without a script:
+.RS 4n
+.EX
+slurmctl submit \-\-gres=gpu:1 \-\-time=2:00:00 \-\- python run.py \-\-rate 0.1
+.EE
+.RE
+.PP
 Send two commands as one array:
 .RS 4n
 .EX

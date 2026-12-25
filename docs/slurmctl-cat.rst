@@ -1,16 +1,15 @@
 DESCRIPTION
 ===========
 
-Prints the output files of jobs, plain or packed. An id is a job, a task or one stream, as ``1234``, ``1234_7`` or
+Prints the output files of jobs. An id is a job, a task or one stream, as ``1234``, ``1234_7`` or
 ``1234_7.err``. The stream ``err`` is ``out`` when the job named no error file.
 
 .. shared: input
 
-It also prints another file of a day folder or of an image that is named for the id, such as ``1234.gpu.tsv``.
+It also prints another file of a day folder that is named for the id, such as ``1234.gpu.tsv``.
 
-With more than one file, ``==> PATH <==`` stands on standard error before each. A packed file is read with unsquashfs.
-
-A pending job has no logs. ``-f`` keeps printing as ``tail -F`` does, and refuses a packed file.
+With more than one file, ``==> PATH <==`` stands on standard error before each. A pending job has no logs. ``-f`` keeps
+printing as ``tail -F`` does.
 
 OUTPUT
 ======
@@ -31,4 +30,4 @@ Follow the output of a running job::
 SEE ALSO
 ========
 
-**slurmctl**\(1), **slurmctl-list**\(1), **slurmctl-pack**\(1)
+**slurmctl**\(1), **slurmctl-list**\(1), **slurmctl-watch**\(1)

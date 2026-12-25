@@ -6,21 +6,23 @@ tab-separated records, the id first; the write commands take ids as arguments or
 
 slurmctl keeps no record of its own. `submit` writes the commit, branch, remote and project into the job's comment,
 and every command reads jobs, comments and logs from squeue, sacct, scontrol and sstat, so a job submitted with
-sbatch itself is listed, resubmitted and has its logs found like any other. `pack logs` folds only the day folders
-under `logs.dir`; a log in a project folder stays where the job wrote it.
+sbatch itself is listed, resubmitted and has its logs found like any other. On a terminal the command line of each
+Slurm program it runs stands on stderr before it, ready to paste; the settings `echo` and `echo_programs` choose.
 
 ## Usage
 
 ```sh
+slurmctl list allocation                                  # limits, use and free job slots per partition and QOS
+slurmctl list nodes --partition gpu --state idle,mixed    # hosts with free GPUs
 slurmctl submit --array=0-9 run.slurm data/a.csv          # options go to sbatch, words after the script to it
 slurmctl submit --gres=gpu:1 -- python run.py --rate 0.1  # a command as the whole job
 slurmctl submit --comment=row=r12 -- python run.py        # a row id in the comment, after the commit
 printf '%s\n' 'run --seed 1' 'run --seed 2' | slurmctl submit -p gpu   # one array, a task per line
-slurmctl list allocation                                  # limits, use and free job slots per partition and QOS
-slurmctl list tasks --state pending 1234 | slurmctl cancel
 slurmctl update 1234 ArrayTaskThrottle=4
+slurmctl watch 1234 && slurmctl cat 1234                  # wait until every task has ended, then read the output
 slurmctl list usage --gpu 1234                            # CPU, memory, disk, GPU use and flags
-slurmctl list logs --plain | slurmctl pack logs           # the day folders' logs of ended jobs into month images
+slurmctl resubmit 1234                                    # the failed tasks again
+slurmctl list tasks --state pending 1234 | slurmctl cancel
 ```
 
 ## Commands
@@ -44,8 +46,11 @@ Job Commands:
                                failed
   update [ID... KEY=VALUE...]  Change the time limit, partition or other
                                settings of a job
+  watch [ID...]                Wait for jobs, and print each task when its state
+                               changes
   list jobs [ID...]            State, time, node, commit and command of each job
-  list tasks [ID...]           State, time and node of each task of an array
+  list tasks [ID...]           State, time, node, CPUs, QOS and time limit of
+                               each task
   list settings [ID...]        Everything that scontrol knows about a job
   list usage [ID...]           CPU, memory, disk and GPU that a job really used
 
@@ -59,17 +64,16 @@ Cluster Commands:
                                quotas
 
 Log Commands:
-  list logs [ID...]            Paths of the out and err files of jobs, plain or
-                               packed
+  list logs [ID...]            Path, size and time of the out and err files of
+                               jobs
   cat ID...                    Print the output of jobs, and follow it with -f
-  pack logs [ID...]            Fold the output of ended jobs into one image per
-                               week or month
 
 Setting Commands:
   list config                  Value of each key in force, and the file that
                                sets it
 
 Options:
+  --color[=WHEN]               Colour the output: always, auto or never
   -C DIR                       Run as if started in DIR
   -n, --dry-run                Print what would change, and change nothing
   -h, --help                   Print this help, or that of the command before it
@@ -88,7 +92,7 @@ make uninstall
 
 The program goes to `PREFIX/share/slurmctl` with a link in `PREFIX/bin`, the man page to `PREFIX/share/man/man1`
 and the bash, fish and zsh completions to their folders under `PREFIX/share`. It needs bash, awk, git and the Slurm
-commands; packing logs needs `mksquashfs` and `unsquashfs` where the packer job runs and where logs are read.
+commands. The nodes read `lib/sampler.sh`, which samples the GPUs of a job, from the same prefix.
 
 ## Configuration
 
@@ -107,8 +111,8 @@ headers and `key = value` lines. `slurmctl list config` prints every setting wit
 ## Development
 
 `lib/spec.tsv` lists every command and option. The help, the option parsing and the completions read it at run
-time. `docs/slurmctl.rst` is the one documentation source: `make docs` fills its commands, options and settings from
-the spec and from `lib/defaults.toml`, then writes `man/slurmctl.1` and `site/slurmctl/index.html` from it with
-pandoc. `make readme` writes the help above. The tests check that all of them are current.
+time. `docs/*.rst` is the one documentation source: `make docs` adds the commands and options of the help and writes
+the pages of `man/` and `site/slurmctl/index.html` with pandoc. `make readme` writes the help above. The tests check
+that all of them are current.
 
 `make test` runs `tests/run.sh`: slurmctl against stub Slurm commands in a temporary folder (`TMPDIR`).

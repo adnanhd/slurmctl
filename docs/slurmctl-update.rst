@@ -8,8 +8,11 @@ Without arguments it reads records of id, key and value, as ``list settings`` pr
 A key is one of ``update.keys``, in capitals or not. Any other key is an error, except in a record whose key
 ``list settings`` shows; such a record is skipped. So the whole list can be edited and fed back.
 
-A value that means what the job already has is skipped, as a time limit in minutes or in the form of scontrol, or
-memory with or without its unit.
+A value that means what the job already has is no change, as a time limit in minutes or in the form of scontrol, or
+memory with or without its unit. A job without a change is left alone.
+
+Of the settings typed as ``KEY=VALUE`` all go to scontrol when one of them changes, since some clusters ask for the time
+limit in each change. Of records only the changes do.
 
 A value of a key named in ``update.values``, such as a partition, must be one that Slurm lists.
 

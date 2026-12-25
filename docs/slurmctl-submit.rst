@@ -30,8 +30,8 @@ from the submit line that accounting keeps.
 Each task writes to ``JOB.out`` and ``JOB.err``, or ``JOB_TASK.out`` and ``JOB_TASK.err``, in the folder of the day
 below ``logs.dir``. An output or error file named by an option or by the script is used instead.
 
-With ``logs.gpu_seconds`` set, a job sent with ``--`` or as lines also writes GPU samples to ``JOB.gpu.tsv``, or
-``JOB_TASK.gpu.tsv``.
+A job with a GPU that is sent with ``--`` or as lines also writes a GPU sample every ``logs.gpu_seconds`` to
+``JOB.gpu.tsv``, or ``JOB_TASK.gpu.tsv``.
 
 ``--dry-run`` after ``submit`` prints the sbatch command and sends nothing, as ``-n`` before ``submit`` does. A ``-n``
 after ``submit`` belongs to sbatch.
@@ -48,6 +48,10 @@ other
 
 EXAMPLES
 ========
+
+Send one command without a script::
+
+    slurmctl submit --gres=gpu:1 --time=2:00:00 -- python run.py --rate 0.1
 
 Send two commands as one array::
 

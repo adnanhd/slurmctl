@@ -1,26 +1,30 @@
-:date: 2026-12-25
+:date: 2026-12-26
 
 DESCRIPTION
 ===========
 
 slurmctl sends jobs to Slurm with sbatch and notes the git commit, branch and remote of the current folder in the comment
-of each job. It lists jobs, nodes, limits and logs, and it cancels, sends again and changes jobs.
+of each job. It lists jobs, nodes, limits and logs, waits for jobs, and it cancels, sends again and changes them.
 
 It reads squeue, sacct, scontrol and sstat and keeps no record of its own, so it also finds jobs sent with plain sbatch.
-It writes the output of each job to a folder of the day, and ``pack logs`` folds these folders into images.
+It writes the output of each job to a folder of the day.
+
+On a terminal the command line of each Slurm program that it runs stands on standard error before it, as a shell takes
+it.
+
+An id is a job, or ``JOB_TASK`` for one task of an array. The number that a task has in ``SLURM_JOB_ID`` and ``%j`` names
+that task too.
 
 The project of a command is the top folder of the git repository around the current folder, else that folder. A list of
 jobs shows the jobs of this project.
 
-The lists print records that the commands ``cancel``, ``resubmit``, ``update``, ``cat`` and ``pack logs`` read back.
+The lists print records that the commands ``cancel``, ``resubmit``, ``update``, ``watch`` and ``cat`` read back.
 
 Each list keeps its last answer in the cache. Shell completion reads only these files and runs no Slurm command, so it
 offers what a list has already printed.
 
 A misspelt command, option, setting, state or partition is an error that names the closest spelling. So is a QOS,
 account or node that Slurm does not list.
-
-Runs at the same time end as if they had run one after another. A run that has to wait for another one says so.
 
 TERMS
 =====
@@ -29,8 +33,6 @@ TERMS
    The number that a scheduler or a host gives an execution
 ``record``
    One line of a list or a file
-``image``
-   A folder packed into one file that can be mounted
 
 OUTPUT
 ======
@@ -39,7 +41,9 @@ OUTPUT
 
 .. shared: output
 
-On a terminal the states have colors. Times are local, as YYYY-MM-DD HH:MM.
+On a terminal the states have colors. ``--color`` without WHEN is always; without the option the setting ``color`` holds.
+
+Times are local, as YYYY-MM-DD HH:MM.
 
 EXIT STATUS
 ===========
@@ -71,7 +75,7 @@ ENVIRONMENT
 An XDG variable that is not set has its XDG default. An absolute ``SDMR_CACHE_HOME`` puts the cache in
 ``$SDMR_CACHE_HOME/slurmctl``, before ``XDG_CACHE_HOME``. A relative one is ignored.
 
-``NO_COLOR`` turns colors off.
+``NO_COLOR`` turns colors off where ``color`` is auto.
 
 FILES
 =====
@@ -82,14 +86,6 @@ FILES
    Settings of this host
 ``logs/YYYY-MM-DD/``
    Output of the jobs sent on that day
-``logs/YYYY-MM.sqfs``
-   Packed logs of one month
-``logs/YYYY-Www.sqfs``
-   Packed logs of one ISO week
-``logs/.lock``
-   Held while logs are packed
-``logs/.days.lock``
-   Held while a job is sent
 ``~/.cache/slurmctl/KIND.tsv``
    Last answer of one list
 ``~/.cache/slurmctl/options.tsv``
@@ -100,30 +96,34 @@ The folder ``logs`` is the one that the setting ``logs.dir`` names.
 EXAMPLES
 ========
 
+Show the hosts with free GPUs::
+
+    slurmctl list nodes --partition gpu --state idle,mixed
+
 Send a script as ten tasks::
 
     slurmctl submit --array=0-9 -p gpu run.slurm data/a.csv
 
-Send one command without a script::
+Wait until all of them have ended::
 
-    slurmctl submit --gres=gpu:1 --time=2:00:00 -- python run.py --rate 0.1
+    slurmctl watch 1234
 
-Preview what would be sent again::
+Read the errors of one task::
 
-    slurmctl list jobs --state failed | slurmctl resubmit -n
+    slurmctl cat 1234_7.err
 
-Cancel the waiting tasks of a job::
+Show the CPUs, memory and GPUs used::
 
-    slurmctl list tasks --state pending 1234 | slurmctl cancel
+    slurmctl list usage 1234
 
-Pack the remaining plain logs by week::
+Send the failed tasks again::
 
-    slurmctl list logs --plain | slurmctl pack logs --period week
+    slurmctl resubmit 1234
 
 SEE ALSO
 ========
 
 **slurmctl-submit**\(1), **slurmctl-cancel**\(1), **slurmctl-resubmit**\(1), **slurmctl-update**\(1),
-**slurmctl-list**\(1), **slurmctl-cat**\(1), **slurmctl-pack**\(1), **slurmctl**\(5), **sdmr-glossary**\(7),
+**slurmctl-watch**\(1), **slurmctl-list**\(1), **slurmctl-cat**\(1), **slurmctl**\(5), **sdmr-glossary**\(7),
 **sbatch**\(1), **scancel**\(1), **scontrol**\(1), **squeue**\(1), **sacct**\(1), **sstat**\(1), **sinfo**\(1),
-**sshare**\(1), **mksquashfs**\(1), **unsquashfs**\(1)
+**sshare**\(1)

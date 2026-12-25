@@ -20,6 +20,10 @@ Cancel a job and one task of another::
 
     slurmctl cancel 1234 1250_7
 
+Cancel the waiting tasks of a job::
+
+    slurmctl list tasks --state pending 1234 | slurmctl cancel
+
 SEE ALSO
 ========
 

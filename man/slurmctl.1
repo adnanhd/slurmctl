@@ -1,5 +1,5 @@
 '\" t
-.TH "SLURMCTL" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.TH "SLURMCTL" "1" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "User Commands"
 .ds AD l
 .nr HY 0
 .nh
@@ -16,21 +16,27 @@ COMMAND [ARG...]
 .SH DESCRIPTION
 slurmctl sends jobs to Slurm with sbatch and notes the git commit,
 branch and remote of the current folder in the comment of each job.
-It lists jobs, nodes, limits and logs, and it cancels, sends again and
-changes jobs.
+It lists jobs, nodes, limits and logs, waits for jobs, and it cancels,
+sends again and changes them.
 .PP
 It reads squeue, sacct, scontrol and sstat and keeps no record of its
 own, so it also finds jobs sent with plain sbatch.
-It writes the output of each job to a folder of the day, and
-\f[CR]pack logs\f[R] folds these folders into images.
+It writes the output of each job to a folder of the day.
+.PP
+On a terminal the command line of each Slurm program that it runs stands
+on standard error before it, as a shell takes it.
+.PP
+An id is a job, or \f[CR]JOB_TASK\f[R] for one task of an array.
+The number that a task has in \f[CR]SLURM_JOB_ID\f[R] and \f[CR]%j\f[R]
+names that task too.
 .PP
 The project of a command is the top folder of the git repository around
 the current folder, else that folder.
 A list of jobs shows the jobs of this project.
 .PP
 The lists print records that the commands \f[CR]cancel\f[R],
-\f[CR]resubmit\f[R], \f[CR]update\f[R], \f[CR]cat\f[R] and
-\f[CR]pack logs\f[R] read back.
+\f[CR]resubmit\f[R], \f[CR]update\f[R], \f[CR]watch\f[R] and
+\f[CR]cat\f[R] read back.
 .PP
 Each list keeps its last answer in the cache.
 Shell completion reads only these files and runs no Slurm command, so it
@@ -39,9 +45,6 @@ offers what a list has already printed.
 A misspelt command, option, setting, state or partition is an error that
 names the closest spelling.
 So is a QOS, account or node that Slurm does not list.
-.PP
-Runs at the same time end as if they had run one after another.
-A run that has to wait for another one says so.
 .SH TERMS
 .PD 0
 .TP 8n
@@ -50,9 +53,6 @@ The number that a scheduler or a host gives an execution
 .TP 8n
 \f[B]\f[CB]record\f[B]\f[R]
 One line of a list or a file
-.TP 8n
-\f[B]\f[CB]image\f[B]\f[R]
-A folder packed into one file that can be mounted
 .PD
 .SH COMMANDS
 \f[CR]man slurmctl submit\f[R] opens the page of \f[B]submit\f[R], and
@@ -75,15 +75,17 @@ Stop queued or running jobs, or single tasks of an array
 \f[B]resubmit\f[R] [ID...]
 Send jobs again; of an array only the tasks that failed
 .TP 30n
-\f[B]update\f[R] [ID...
-KEY=VALUE...]
+\f[B]update\f[R] [ID... KEY=VALUE...]
 Change the time limit, partition or other settings of a job
+.TP 30n
+\f[B]watch\f[R] [ID...]
+Wait for jobs, and print each task when its state changes
 .TP 30n
 \f[B]list jobs\f[R] [ID...]
 State, time, node, commit and command of each job
 .TP 30n
 \f[B]list tasks\f[R] [ID...]
-State, time and node of each task of an array
+State, time, node, CPUs, QOS and time limit of each task
 .TP 30n
 \f[B]list settings\f[R] [ID...]
 Everything that scontrol knows about a job
@@ -113,13 +115,10 @@ Limits and present use of accounts and disk quotas
 .PD 0
 .TP 30n
 \f[B]list logs\f[R] [ID...]
-Paths of the out and err files of jobs, plain or packed
+Path, size and time of the out and err files of jobs
 .TP 30n
 \f[B]cat\f[R] ID...
 Print the output of jobs, and follow it with \-f
-.TP 30n
-\f[B]pack logs\f[R] [ID...]
-Fold the output of ended jobs into one image per week or month
 .PD
 .SS Setting Commands
 .PD 0
@@ -129,16 +128,19 @@ Value of each key in force, and the file that sets it
 .PD
 .SH OPTIONS
 .PD 0
-.TP 15n
+.TP 16n
+\f[B]\f[CB]\-\-color[=WHEN]\f[B]\f[R]
+Colour the output: always, auto or never
+.TP 16n
 \f[B]\f[CB]\-C DIR\f[B]\f[R]
 Run as if started in DIR
-.TP 15n
+.TP 16n
 \f[B]\f[CB]\-n, \-\-dry\-run\f[B]\f[R]
 Print what would change, and change nothing
-.TP 15n
+.TP 16n
 \f[B]\f[CB]\-h, \-\-help\f[B]\f[R]
 Print this help, or that of the command before it
-.TP 15n
+.TP 16n
 \f[B]\f[CB]\-V, \-\-version\f[B]\f[R]
 Print the version and the git commit
 .PD
@@ -156,6 +158,9 @@ On a terminal the records stand in columns under their field names.
 Messages go to standard error, and an empty answer prints nothing.
 .PP
 On a terminal the states have colors.
+\f[CR]\-\-color\f[R] without WHEN is always; without the option the
+setting \f[CR]color\f[R] holds.
+.PP
 Times are local, as YYYY\-MM\-DD HH:MM.
 .SH EXIT STATUS
 .PD 0
@@ -217,7 +222,7 @@ An absolute \f[CR]SDMR_CACHE_HOME\f[R] puts the cache in
 \f[CR]$SDMR_CACHE_HOME/slurmctl\f[R], before \f[CR]XDG_CACHE_HOME\f[R].
 A relative one is ignored.
 .PP
-\f[CR]NO_COLOR\f[R] turns colors off.
+\f[CR]NO_COLOR\f[R] turns colors off where \f[CR]color\f[R] is auto.
 .SH FILES
 .PD 0
 .TP 28n
@@ -230,18 +235,6 @@ Settings of this host
 \f[B]\f[CB]logs/YYYY\-MM\-DD/\f[B]\f[R]
 Output of the jobs sent on that day
 .TP 28n
-\f[B]\f[CB]logs/YYYY\-MM.sqfs\f[B]\f[R]
-Packed logs of one month
-.TP 28n
-\f[B]\f[CB]logs/YYYY\-Www.sqfs\f[B]\f[R]
-Packed logs of one ISO week
-.TP 28n
-\f[B]\f[CB]logs/.lock\f[B]\f[R]
-Held while logs are packed
-.TP 28n
-\f[B]\f[CB]logs/.days.lock\f[B]\f[R]
-Held while a job is sent
-.TP 28n
 \f[B]\f[CB]\(ti/.cache/slurmctl/KIND.tsv\f[B]\f[R]
 Last answer of one list
 .TP 28n
@@ -252,6 +245,13 @@ Options of sbatch, for completion
 The folder \f[CR]logs\f[R] is the one that the setting
 \f[CR]logs.dir\f[R] names.
 .SH EXAMPLES
+Show the hosts with free GPUs:
+.RS 4n
+.EX
+slurmctl list nodes \-\-partition gpu \-\-state idle,mixed
+.EE
+.RE
+.PP
 Send a script as ten tasks:
 .RS 4n
 .EX
@@ -259,39 +259,38 @@ slurmctl submit \-\-array=0\-9 \-p gpu run.slurm data/a.csv
 .EE
 .RE
 .PP
-Send one command without a script:
+Wait until all of them have ended:
 .RS 4n
 .EX
-slurmctl submit \-\-gres=gpu:1 \-\-time=2:00:00 \-\- python run.py \-\-rate 0.1
+slurmctl watch 1234
 .EE
 .RE
 .PP
-Preview what would be sent again:
+Read the errors of one task:
 .RS 4n
 .EX
-slurmctl list jobs \-\-state failed | slurmctl resubmit \-n
+slurmctl cat 1234_7.err
 .EE
 .RE
 .PP
-Cancel the waiting tasks of a job:
+Show the CPUs, memory and GPUs used:
 .RS 4n
 .EX
-slurmctl list tasks \-\-state pending 1234 | slurmctl cancel
+slurmctl list usage 1234
 .EE
 .RE
 .PP
-Pack the remaining plain logs by week:
+Send the failed tasks again:
 .RS 4n
 .EX
-slurmctl list logs \-\-plain | slurmctl pack logs \-\-period week
+slurmctl resubmit 1234
 .EE
 .RE
 .SH SEE ALSO
 \f[B]slurmctl\-submit\f[R](1), \f[B]slurmctl\-cancel\f[R](1),
 \f[B]slurmctl\-resubmit\f[R](1), \f[B]slurmctl\-update\f[R](1),
-\f[B]slurmctl\-list\f[R](1), \f[B]slurmctl\-cat\f[R](1),
-\f[B]slurmctl\-pack\f[R](1), \f[B]slurmctl\f[R](5),
+\f[B]slurmctl\-watch\f[R](1), \f[B]slurmctl\-list\f[R](1),
+\f[B]slurmctl\-cat\f[R](1), \f[B]slurmctl\f[R](5),
 \f[B]sdmr\-glossary\f[R](7), \f[B]sbatch\f[R](1), \f[B]scancel\f[R](1),
 \f[B]scontrol\f[R](1), \f[B]squeue\f[R](1), \f[B]sacct\f[R](1),
-\f[B]sstat\f[R](1), \f[B]sinfo\f[R](1), \f[B]sshare\f[R](1),
-\f[B]mksquashfs\f[R](1), \f[B]unsquashfs\f[R](1)
+\f[B]sstat\f[R](1), \f[B]sinfo\f[R](1), \f[B]sshare\f[R](1)

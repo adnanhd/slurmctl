@@ -34,7 +34,7 @@ for o in $spec_opts; do
   check "synopsis option $o has an opt line" grep -qP "^opt\t([^\t]* )?$o( |\t)" "$ROOT/lib/spec.tsv"
 done
 for o in $(awk -F'\t' '$1 == "opt" { split($2, s, " "); print s[1] }' "$ROOT/lib/spec.tsv"); do
-  case $o in -h | -V | -C | -n) continue ;; esac
+  case $o in --color* | -h | -V | -C | -n) continue ;; esac
   check "opt $o is in a synopsis" grep -qP "^cmd\t.*\[$o( |\])" "$ROOT/lib/spec.tsv"
 done
 

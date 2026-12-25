@@ -27,12 +27,16 @@ jobs
       As Slurm holds it
 
 tasks
-   id, state, start, elapsed, nodes, reason, exit, end
+   id, state, start, elapsed, nodes, reason, exit, end, name, CPUs, QOS, limit
 
    id
       ``JOB_TASK``, or ``JOB`` for a job that is no array
    end
       ``-`` until the task ends
+   CPUs
+      Those granted, else those asked for
+   limit
+      Longest run time, as DAYS-HH:MM:SS
 
 settings
    id, key, value
@@ -101,14 +105,10 @@ allocation
       Granted less in use
 
 logs
-   id, kind, size, modified, path
+   id, size, modified, path
 
    id
       ``JOB.out`` or ``JOB_TASK.err``; one shared file is listed as out
-   kind
-      Plain or packed
-   path
-      ``IMAGE:ENTRY`` for a packed file
 
 config
    key, value, origin

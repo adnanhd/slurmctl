@@ -1,4 +1,4 @@
-.TH "SLURMCTL\-LIST" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.TH "SLURMCTL\-LIST" "1" "2026\-12\-26" "slurmctl v0.2.2\-66\-g4d6dc0a\-dirty" "User Commands"
 .ds AD l
 .nr HY 0
 .nh
@@ -53,18 +53,25 @@ As Slurm holds it
 .PD
 .RE
 .PP
-\f[B]tasks\f[R] [\-\-state STATE] [ID...]
+\f[B]tasks\f[R] [\-\-all] [\-\-state STATE] [\-\-since DATE] [ID...]
 .RS 4n
-State, time and node of each task of an array.
+State, time, node, CPUs, QOS and time limit of each task.
 .br
-Fields: id, state, start, elapsed, nodes, reason, exit, end
+Fields: id, state, start, elapsed, nodes, reason, exit, end, name, CPUs,
+QOS, limit
 .PD 0
-.TP 5n
+.TP 7n
 id
 \f[CR]JOB_TASK\f[R], or \f[CR]JOB\f[R] for a job that is no array
-.TP 5n
+.TP 7n
 end
 \f[CR]\-\f[R] until the task ends
+.TP 7n
+CPUs
+Those granted, else those asked for
+.TP 7n
+limit
+Longest run time, as DAYS\-HH:MM:SS
 .PD
 .RE
 .PP
@@ -191,22 +198,16 @@ Granted less in use
 .RE
 .SS Log Commands
 .PP
-\f[B]logs\f[R] [\-\-all] [\-\-since DATE] [\-\-plain] [ID...]
+\f[B]logs\f[R] [\-\-all] [\-\-since DATE] [ID...]
 .RS 4n
-Paths of the out and err files of jobs, plain or packed.
+Path, size and time of the out and err files of jobs.
 .br
-Fields: id, kind, size, modified, path
+Fields: id, size, modified, path
 .PD 0
-.TP 6n
+.TP 4n
 id
 \f[CR]JOB.out\f[R] or \f[CR]JOB_TASK.err\f[R]; one shared file is listed
 as out
-.TP 6n
-kind
-Plain or packed
-.TP 6n
-path
-\f[CR]IMAGE:ENTRY\f[R] for a packed file
 .PD
 .RE
 .SS Setting Commands
@@ -283,13 +284,13 @@ Hosts to show, in place of all (nodes)
 Accounts to show, in place of your own (allocation)
 .TP 19n
 \f[B]\f[CB]\-\-all\f[B]\f[R]
-Jobs of every project, not only the current one (jobs, logs)
+Jobs of every project, not only the current one (jobs, tasks, logs)
 .TP 19n
 \f[B]\f[CB]\-\-state STATE\f[B]\f[R]
 Only the states named; commas join several (jobs, tasks)
 .TP 19n
 \f[B]\f[CB]\-\-since DATE\f[B]\f[R]
-Only jobs submitted at or after DATE (jobs, logs)
+Only jobs submitted at or after DATE (jobs, tasks, logs)
 .TP 19n
 \f[B]\f[CB]\-\-gpu\f[B]\f[R]
 Sample the GPUs of running jobs with nvidia\-smi (usage)
@@ -302,9 +303,6 @@ Only states that begin with a name given (nodes)
 .TP 19n
 \f[B]\f[CB]\-\-users\f[B]\f[R]
 Add the use of every other user of the accounts (allocation)
-.TP 19n
-\f[B]\f[CB]\-\-plain\f[B]\f[R]
-Only logs that are not packed yet (logs)
 .PD
 .SH EXAMPLES
 Show the free GPU hosts of one partition:

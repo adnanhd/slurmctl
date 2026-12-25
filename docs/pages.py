@@ -4,7 +4,7 @@
     pages.py [--program PATH] write          write man/ and site/TOOL/index.html
     pages.py [--program PATH] check          name each of these files that is not what the sources make
     pages.py [--program PATH] rst PAGE       print one page, such as TOOL-run or TOOL.5, as whole RST
-    pages.py install-man TOOL DIR            copy the pages into DIR, a man1 folder, and the folders beside it
+    pages.py install-man TOOL DIR            copy the pages but TOOL.1 into DIR, a man1 folder, and the folders beside it
     pages.py uninstall-man TOOL DIR          delete the pages that install-man wrote
 
 docs/TOOL.rst is TOOL(1), docs/TOOL-VERB.rst TOOL-VERB(1), docs/NAME.N.rst NAME(N). NAME, SYNOPSIS, COMMANDS, OPTIONS and
@@ -24,10 +24,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from difflib import get_close_matches
 from pathlib import Path
+from typing import Tuple
 
 COLUMN = 31  # where the texts of a help begin
 WIDTH, DEEPER = 73, 4  # of a usage line on a page of 80 columns, and the indent of what goes on below it
 FRONTS = ("tui", "gui")  # pages of programs beside the tool, written whole by hand
+BLOCKS = ("Arguments", "Filters", "Options")  # of a help, those that OPTIONS takes over
+LAST = ("-C DIR", "-n, --dry-run", "--human-readable", "-h, --help", "-V, --version")  # options of all tools, after those of one
 TOOL = ("NAME", "SYNOPSIS", "DESCRIPTION", "TERMS", "COMMANDS", "OPTIONS", "OUTPUT", "EXIT STATUS", "ENVIRONMENT", "FILES", "EXAMPLES", "SEE ALSO")
 VERB = ("NAME", "SYNOPSIS", "DESCRIPTION", "OPTIONS", "OUTPUT", "EXIT STATUS", "EXAMPLES", "SEE ALSO")
 LIST = ("NAME", "SYNOPSIS", "DESCRIPTION", "KINDS", "OPTIONS", "EXAMPLES", "SEE ALSO")
@@ -55,7 +58,7 @@ nothing.
 }
 # no word broken at a line's end, no line filled up with spaces, one space after a sentence, text five columns in
 LEFT = ".ds AD l\n.nr HY 0\n.nh\n.ad l\n.ss 12 0\n.nr IN 5n"
-Entry = tuple[str, str]  # a term of a help and its text
+Entry = Tuple[str, str]  # a term of a help and its text
 
 
 @dataclass
@@ -108,7 +111,7 @@ def parse(text: str, tool: str) -> Help:
 
 def rst(text: str) -> str:
     """TEXT as RST that shows it as it stands."""
-    return re.sub(r"([\\*`|_])", r"\\\1", text).replace("://", "\\://")
+    return re.sub(r"([\\*`|_])", r"\\\1", text)
 
 
 def heading(title: str, line: str = "=") -> str:
@@ -125,20 +128,20 @@ def lowered(sentence: str) -> str:
     return sentence if sentence[1:2].isupper() else sentence[:1].lower() + sentence[1:]
 
 
-def synopsis(line: str) -> str:
-    """A usage line as a line block, its command in bold; what does not fit WIDTH goes on below, deeper, no [part] broken."""
+def synopsis(line: str, deeper: int = DEEPER) -> str:
+    """A usage line as a line block, its command in bold; what does not fit WIDTH goes on below, DEEPER, no [part] and no `-- CMD` broken."""
     name = " ".join(words_of(line))
     parts: list[str] = []
     for word in line[len(name):].split():
-        if parts and parts[-1].count("[") > parts[-1].count("]"):
+        if parts and (parts[-1] == "--" or parts[-1].count("[") > parts[-1].count("]")):
             parts[-1] += f" {word}"
         else:
             parts.append(word)
     lines, at = [f"**{name}**" if name else ""], len(name)
     for part in parts:
         if at and at + 1 + len(part) > WIDTH:
-            lines.append(" " * DEEPER + rst(part))
-            at = DEEPER + len(part)
+            lines.append(" " * deeper + rst(part))
+            at = deeper + len(part)
         else:
             lines[-1] += f" {rst(part)}" if lines[-1] else rst(part)
             at += 1 + len(part)
@@ -265,7 +268,7 @@ class Manual:
     def overview(self, source: str) -> str:
         """TOOL(1)."""
         made = {"NAME": f"{self.tool} - {lowered(self.help.sentence)}", "SYNOPSIS": "".join(map(synopsis, self.help.usage)),
-                "OPTIONS": items(self.help.blocks.get("Options", []))}
+                "OPTIONS": items([row for block in BLOCKS for row in self.help.blocks.get(block, [])])}
         if self.verbs:
             verb = "run" if "run" in self.verbs else self.verbs[0]
             made["COMMANDS"] = f"``man {self.tool} {verb}`` opens the page of **{verb}**, and so for each command.\n\n"
@@ -281,16 +284,12 @@ class Manual:
         """TOOL-VERB(1)."""
         stem, own = f"{self.tool}-{verb}", self.helps[verb,]
         kinds = {name[1]: self.helps[name] for name in self.names if name[0] == verb and len(name) > 1}
-        if not kinds or verb != "list" and not own.commands():
-            helps, usage = {verb: own}, own.usage  # the help of the verb has all its forms and options
-        else:
-            helps, usage = kinds, [line for of in kinds.values() for line in of.usage]
+        helps = ({verb: own} if not kinds or (verb,) in self.names else {}) | kinds  # a list without a kind can stand beside those with one
+        usage = dict.fromkeys(line for of in helps.values() for line in of.usage)
         made = {"NAME": f"{stem} - {lowered(own.sentence)}", "SYNOPSIS": "".join(map(synopsis, usage)), "OPTIONS": self.options(helps)}
         if verb != "list" or not kinds:
             return composed(stem, source, VERB, made)
-        if (verb,) in self.names:  # a list without a kind beside those with one
-            helps = {verb: own, **kinds}
-        made |= {"SYNOPSIS": synopsis(f"{self.tool} list KIND [OPTION...] [ARG...]"), "OPTIONS": self.options(helps)}
+        made["SYNOPSIS"] = synopsis(f"{self.tool} list KIND [OPTION...] [ARG...]")
         before, written = sections(source)
         entries, after = definitions(written.pop("KINDS", ""))
         made["KINDS"] = self.kinds(stem, helps, entries) + after
@@ -304,27 +303,28 @@ class Manual:
             raise ValueError(f"docs/{stem}.rst: KINDS has {', '.join(wrong)}")
         out = ""
         for title, commands in self.help.commands().items():
-            names = list(dict.fromkeys(words_of(term)[-1] for term, _ in commands if words_of(term)[0] == "list"))
-            out += heading(title, "-") if names else ""
-            for kind in names:
+            said = {words_of(term)[-1]: what for term, what in commands if words_of(term)[0] == "list"}
+            out += heading(title, "-") if said else ""
+            for kind, sentence in said.items():
                 usage = [line.removeprefix(f"{self.tool} ").removeprefix("" if kind == "list" else "list ") for line in helps[kind].usage]
                 fields, _, more = entries[kind].partition("\n\n")
                 fields = fields if fields[:1].isupper() else f"Fields: {fields}"
-                text = f"{rst(helps[kind].sentence)}.\n\n{fields}\n\n{more}".rstrip("\n")
-                body = "".join(map(synopsis, usage)) + "\n" + textwrap.indent(text, "   ")
+                text = f"{rst(sentence)}.\n\n{fields}\n\n{more}".rstrip("\n")
+                body = "".join(synopsis(line, 2 * DEEPER) for line in usage) + "\n" + textwrap.indent(text, "   ")
                 out += ".. container:: kind\n\n" + textwrap.indent(body, "   ") + "\n\n"
         return out
 
     def options(self, helps: dict[str, Help]) -> str:
-        """The arguments, then the options of HELPS, each once; one that not every kind takes names those that do."""
+        """The arguments, the options of HELPS, then those of LAST, each once; one that not every kind takes names those that do."""
         taken: dict[Entry, list[str]] = {}
-        for block in ("Arguments", "Filters", "Options"):
+        for block in BLOCKS:
             for kind, of in helps.items():
                 for row in of.blocks.get(block, []):
                     if not re.match(r"(-h|--help|-V|--version)\b", row[0]):
                         taken.setdefault(row, []).append(kind)
         first = {term: at for at, (term, _) in reversed(list(enumerate(taken)))}
-        rows = sorted(taken.items(), key=lambda row: first[row[0][0]])  # the texts of one option side by side
+        place = {term: at for at, term in enumerate(LAST, 1)}
+        rows = sorted(taken.items(), key=lambda row: (place.get(row[0][0], 0), first[row[0][0]]))  # the texts of one option side by side
         return items([(term, what if len(kinds) == len(helps) or term.startswith("-n") else f"{what} ({', '.join(kinds)})")
                       for (term, what), kinds in rows])
 
@@ -338,7 +338,7 @@ class Manual:
         return {**made, f"site/{self.tool}/index.html": self.html()}
 
     def man(self, page: str) -> str:
-        return pandoc(page, "-t", "man", "-V", "pandoc-version=", "-V", f"header-includes={LEFT}", "--lua-filter", str(self.docs / "man.lua"))
+        return self.pandoc(page, "-t", "man", "-V", "pandoc-version=", "-V", f"header-includes={LEFT}")
 
     def html(self) -> str:
         """TOOL(1) and, below a heading for each, the other pages, those of the further sections last."""
@@ -347,14 +347,13 @@ class Manual:
             if (name, section) != (self.tool, 1):
                 body = self.pages[name, section].split("\n\n", 1)[1]
                 out += "\n" + heading(f"{name}({section})") + re.sub(r"^=+$", lambda line: "-" * len(line[0]), re.sub(r"^-+$", lambda line: "~" * len(line[0]), body, flags=re.M), flags=re.M)
-        return pandoc(out, "-t", "html5", "--template", str(self.docs / "template.html"), "--shift-heading-level-by=1")
+        return self.pandoc(out, "-t", "html5", "--template", str(self.docs / "template.html"), "--shift-heading-level-by=1")
 
-
-def pandoc(source: str, *args: str) -> str:
-    done = subprocess.run(["pandoc", "-f", "rst", "-s", *args], input=source, capture_output=True, text=True)
-    if done.returncode or done.stderr:
-        raise ValueError(f"pandoc: {done.stderr.strip()}")
-    return done.stdout
+    def pandoc(self, source: str, *args: str) -> str:
+        done = subprocess.run(["pandoc", "-f", "rst", "-s", "--lua-filter", str(self.docs / "man.lua"), *args], input=source, capture_output=True, text=True)
+        if done.returncode or done.stderr:
+            raise ValueError(f"pandoc: {done.stderr.strip()}")
+        return done.stdout
 
 
 def main_page(repo: Path) -> str:

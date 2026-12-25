@@ -15,6 +15,34 @@ that names the closest spelling. ``slurmctl list config`` prints each value in f
 SETTINGS
 ========
 
+General
+-------
+
+These keys stand at the top of a file.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Default
+     - Effect
+   * - ``echo``
+     - auto
+     - Command lines: always, never, or auto for terminals
+   * - ``echo_programs``
+     - 10 programs
+     - Programs whose command lines are printed
+   * - ``color``
+     - auto
+     - Colors: always, never, or auto for terminals
+   * - ``colors``
+     - command=2
+     - Style of the command lines
+
+echo_programs holds sbatch, squeue, sacct, scontrol, scancel, sinfo, sstat, srun, sacctmgr and lfs.
+
+colors holds the numbers of terminal colors with semicolons between them; 2 is dim.
+
 jobs
 ----
 
@@ -51,7 +79,7 @@ ended holds the failed states and COMPLETED, CANCELLED, PREEMPTED and REVOKED.
 logs
 ----
 
-The place and age of log files.
+The place of log files, and the GPU samples beside them.
 
 .. list-table::
    :header-rows: 1
@@ -61,21 +89,15 @@ The place and age of log files.
      - Effect
    * - ``dir``
      - logs
-     - Folder of the day folders and images
-   * - ``keep_months``
-     - 12
-     - Months of images kept
-   * - ``keep_logs``
-     - 200000
-     - Packed logs kept at most
+     - Folder of the day folders
    * - ``gpu_seconds``
-     - empty
+     - 60
      - Seconds between GPU samples
 
-pack
-----
+watch
+-----
 
-The job that packs logs.
+The looks of ``watch``.
 
 .. list-table::
    :header-rows: 1
@@ -83,24 +105,9 @@ The job that packs logs.
    * - Key
      - Default
      - Effect
-   * - ``period``
-     - month
-     - Month or week per image
-   * - ``name``
-     - slurmctl-pack
-     - Name of the job
-   * - ``partition``
-     - empty
-     - Partition of the job
-   * - ``time``
-     - 01:00:00
-     - Time limit of the job
-   * - ``mem``
-     - 2G
-     - Memory of the job
-   * - ``options``
-     - ``-no-progress``
-     - Options of mksquashfs
+   * - ``seconds``
+     - 60
+     - Seconds between two looks
 
 usage
 -----
@@ -257,13 +264,13 @@ FILES
 EXAMPLES
 ========
 
-Keep a week of jobs and sample GPUs::
+List a week of jobs, sample GPUs often::
 
     [jobs]
     since = "7 days ago"
 
     [logs]
-    gpu_seconds = "60"
+    gpu_seconds = 10
 
 SEE ALSO
 ========
