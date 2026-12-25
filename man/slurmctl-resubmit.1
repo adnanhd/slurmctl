@@ -1,0 +1,71 @@
+.TH "SLURMCTL\-RESUBMIT" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.ds AD l
+.nr HY 0
+.nh
+.ad l
+.ss 12 0
+.nr IN 5n
+.SH NAME
+slurmctl\-resubmit \- send jobs again; of an array only the tasks that
+failed
+.SH SYNOPSIS
+.PP
+\f[B]slurmctl resubmit\f[R] [\-n] [ID...]
+.SH DESCRIPTION
+Sends a job again from its working folder, with the words of the submit
+line that Slurm accounting keeps.
+A job that accounting does not hold cannot be sent again.
+.PP
+The old \f[CR]\-\-parsable\f[R], \f[CR]\-\-array\f[R],
+\f[CR]\-\-chdir\f[R] and day folder logs are left out.
+The comment is written anew, with the items you gave yourself.
+The script and its arguments, or the command, stay.
+.PP
+Of an array only the tasks in a state of \f[CR]jobs.resubmit\f[R] are
+sent, and a job with none is named.
+\f[CR]JOB_TASK\f[R] sends that one task.
+.PP
+A command that acts takes ids as arguments, else the first field of each
+line on standard input.
+With neither it does nothing.
+.PP
+Accounting keeps the submit line as words joined by spaces.
+The text of \f[CR]\-\-wrap\f[R], of \f[CR]\-\- CMD\f[R] and of command
+lines comes back whole.
+.PP
+A value before it that had several blanks in a row comes back with
+single ones.
+An option value with a blank before a script does not come back.
+.PP
+A note says when the folder is now at another commit than the job was.
+The job runs the files as they are now.
+.SH OPTIONS
+.PD 0
+.TP 15n
+\f[B]\f[CB]ID\f[B]\f[R]
+Job, or JOB_TASK to send that one task
+.TP 15n
+\f[B]\f[CB]\-n, \-\-dry\-run\f[B]\f[R]
+Print what would change, and change nothing
+.PD
+.SH OUTPUT
+The id of each new job, one per line.
+With \f[CR]\-n\f[R] the sbatch commands are printed and nothing is sent.
+.SH EXAMPLES
+Send the failed tasks of one job again:
+.RS 4n
+.EX
+slurmctl resubmit 1234
+.EE
+.RE
+.PP
+See the commands for all failed jobs:
+.RS 4n
+.EX
+slurmctl list jobs \-\-state failed | slurmctl resubmit \-n
+.EE
+.RE
+.SH SEE ALSO
+\f[B]slurmctl\f[R](1), \f[B]slurmctl\-submit\f[R](1),
+\f[B]slurmctl\f[R](5), \f[B]sacct\f[R](1)
+.\" page of slurmctl, made by make docs

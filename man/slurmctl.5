@@ -1,0 +1,450 @@
+'\" t
+.TH "SLURMCTL" "5" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "File Formats"
+.ds AD l
+.nr HY 0
+.nh
+.ad l
+.ss 12 0
+.nr IN 5n
+.SH NAME
+slurmctl \- settings files of slurmctl
+.SH DESCRIPTION
+slurmctl has its defaults built in.
+\f[CR]\(ti/.config/slurmctl/config.toml\f[R] changes them for every
+host, and \f[CR]\(ti/.local/share/slurmctl/config.toml\f[R], laid over
+it, for this one.
+.PP
+An empty value turns its feature off.
+An unknown key, a bad number or an unknown value of a list of kinds is
+an error that names the closest spelling.
+\f[CR]slurmctl list config\f[R] prints each value in force and its file.
+.SH SETTINGS
+.SS jobs
+The jobs that lists and resubmit take.
+.PP
+.TS
+tab(@);
+lw(8.0n) lw(11.0n) lw(33.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]since\f[R]
+T}@T{
+14 days ago
+T}@T{
+oldest job listed without \f[CR]\-\-since\f[R]
+T}
+T{
+\f[CR]active\f[R]
+T}@T{
+7 states
+T}@T{
+states of a job that still waits
+T}
+T{
+\f[CR]failed\f[R]
+T}@T{
+6 states
+T}@T{
+states that count as failed
+T}
+T{
+\f[CR]ended\f[R]
+T}@T{
+10 states
+T}@T{
+states of an ended job
+T}
+T{
+\f[CR]resubmit\f[R]
+T}@T{
+failed
+T}@T{
+tasks of an array sent again
+T}
+.TE
+.PP
+active holds PENDING, RUNNING, CONFIGURING, COMPLETING, SUSPENDED,
+REQUEUED and RESIZING.
+.PP
+failed holds FAILED, TIMEOUT, OUT_OF_MEMORY, NODE_FAIL, BOOT_FAIL and
+DEADLINE.
+.PP
+ended holds the failed states and COMPLETED, CANCELLED, PREEMPTED and
+REVOKED.
+.SS logs
+The place and age of log files.
+.PP
+.TS
+tab(@);
+lw(11.0n) lw(7.0n) lw(36.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]dir\f[R]
+T}@T{
+logs
+T}@T{
+folder of the day folders and images
+T}
+T{
+\f[CR]keep_months\f[R]
+T}@T{
+12
+T}@T{
+months of images kept
+T}
+T{
+\f[CR]keep_logs\f[R]
+T}@T{
+200000
+T}@T{
+packed logs kept at most
+T}
+T{
+\f[CR]gpu_seconds\f[R]
+T}@T{
+empty
+T}@T{
+seconds between GPU samples
+T}
+.TE
+.SS pack
+The job that packs logs.
+.PP
+.TS
+tab(@);
+lw(9.0n) lw(13.0n) lw(23.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]period\f[R]
+T}@T{
+month
+T}@T{
+month or week per image
+T}
+T{
+\f[CR]name\f[R]
+T}@T{
+slurmctl\-pack
+T}@T{
+name of the job
+T}
+T{
+\f[CR]partition\f[R]
+T}@T{
+empty
+T}@T{
+partition of the job
+T}
+T{
+\f[CR]time\f[R]
+T}@T{
+01:00:00
+T}@T{
+time limit of the job
+T}
+T{
+\f[CR]mem\f[R]
+T}@T{
+2G
+T}@T{
+memory of the job
+T}
+T{
+\f[CR]options\f[R]
+T}@T{
+\f[CR]\-no\-progress\f[R]
+T}@T{
+options of mksquashfs
+T}
+.TE
+.SS usage
+The flags of \f[CR]list usage\f[R].
+.PP
+.TS
+tab(@);
+lw(11.0n) lw(7.0n) lw(31.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]cpu_low\f[R]
+T}@T{
+0.5
+T}@T{
+CPU use below it is flagged
+T}
+T{
+\f[CR]mem_low\f[R]
+T}@T{
+0.25
+T}@T{
+memory use below it is flagged
+T}
+T{
+\f[CR]gpu_low\f[R]
+T}@T{
+0.3
+T}@T{
+GPU use below it is flagged
+T}
+T{
+\f[CR]spike\f[R]
+T}@T{
+4
+T}@T{
+peak over mean that is flagged
+T}
+T{
+\f[CR]min_elapsed\f[R]
+T}@T{
+600
+T}@T{
+seconds before a job is flagged
+T}
+.TE
+.SS nodes
+The states of machines.
+.PP
+.TS
+tab(@);
+lw(11.0n) lw(9.0n) lw(27.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]free_states\f[R]
+T}@T{
+4 states
+T}@T{
+states with free resources
+T}
+T{
+\f[CR]states\f[R]
+T}@T{
+23 states
+T}@T{
+states that \f[CR]\-\-state\f[R] accepts
+T}
+.TE
+.PP
+free_states holds idle, mixed, completing and planned.
+.PP
+states holds allocated, blocked, completing, down, drained, draining,
+fail, failing, future, idle, inval, maint, mixed, perfctrs, planned,
+power_down, powered_down, powering_down, powering_up, reboot_issued,
+reboot_requested, reserved and unknown.
+.SS allocation
+The content of \f[CR]list allocation\f[R].
+.PP
+.TS
+tab(@);
+lw(5.0n) lw(16.0n) lw(33.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]tres\f[R]
+T}@T{
+cpu,gres/gpu,mem
+T}@T{
+resources shown
+T}
+T{
+\f[CR]quota\f[R]
+T}@T{
+empty
+T}@T{
+file systems asked with lfs quota
+T}
+.TE
+.SS update
+The keys of \f[CR]update\f[R].
+.PP
+.TS
+tab(@);
+lw(4.0n) lw(7.0n) lw(24.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]keys\f[R]
+T}@T{
+27 keys
+T}@T{
+keys that may be changed
+T}
+.TE
+.PP
+keys holds Account, ArrayTaskThrottle, Comment, Deadline, Dependency,
+ExcNodeList, Features, Gres, JobName, MailType, MailUser, MinMemoryCPU,
+MinMemoryNode, Nice, NumCPUs, NumNodes, NumTasks, Partition, Priority,
+QOS, ReqNodeList, Requeue, ReservationName, StartTime, TimeLimit,
+TimeMin and WorkDir.
+.PP
+A value in the file is one string, its words apart by commas without
+blanks.
+.SS submit.values
+The sbatch options whose values are checked, each against a list kind.
+.PP
+.TS
+tab(@);
+lw(9.0n) lw(10.0n) lw(18.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]partition\f[R]
+T}@T{
+partitions
+T}@T{
+checks \f[CR]\-\-partition\f[R]
+T}
+T{
+\f[CR]qos\f[R]
+T}@T{
+qos
+T}@T{
+checks \f[CR]\-\-qos\f[R]
+T}
+T{
+\f[CR]account\f[R]
+T}@T{
+accounts
+T}@T{
+checks \f[CR]\-\-account\f[R]
+T}
+T{
+\f[CR]nodelist\f[R]
+T}@T{
+nodes
+T}@T{
+checks \f[CR]\-\-nodelist\f[R]
+T}
+T{
+\f[CR]exclude\f[R]
+T}@T{
+nodes
+T}@T{
+checks \f[CR]\-\-exclude\f[R]
+T}
+.TE
+.SS update.values
+The keys of \f[CR]update\f[R] whose values are checked, each against a
+list kind.
+.PP
+.TS
+tab(@);
+lw(11.0n) lw(10.0n) lw(25.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]Partition\f[R]
+T}@T{
+partitions
+T}@T{
+checks the partition
+T}
+T{
+\f[CR]QOS\f[R]
+T}@T{
+qos
+T}@T{
+checks the QOS
+T}
+T{
+\f[CR]Account\f[R]
+T}@T{
+accounts
+T}@T{
+checks the account
+T}
+T{
+\f[CR]ExcNodeList\f[R]
+T}@T{
+nodes
+T}@T{
+checks the excluded nodes
+T}
+T{
+\f[CR]ReqNodeList\f[R]
+T}@T{
+nodes
+T}@T{
+checks the required nodes
+T}
+.TE
+.SH FILES
+.PD 0
+.TP 4n
+\f[B]\f[CB]\(ti/.config/slurmctl/config.toml\f[B]\f[R]
+Settings of every host
+.TP 4n
+\f[B]\f[CB]\(ti/.local/share/slurmctl/config.toml\f[B]\f[R]
+Settings of this host
+.PD
+.SH EXAMPLES
+Keep a week of jobs and sample GPUs:
+.RS 4n
+.EX
+[jobs]
+since = \(dq7 days ago\(dq
+
+[logs]
+gpu_seconds = \(dq60\(dq
+.EE
+.RE
+.SH SEE ALSO
+\f[B]slurmctl\f[R](1), \f[B]sdmr\-glossary\f[R](7)
+.\" page of slurmctl, made by make docs

@@ -1,0 +1,46 @@
+.TH "SLURMCTL\-CANCEL" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.ds AD l
+.nr HY 0
+.nh
+.ad l
+.ss 12 0
+.nr IN 5n
+.SH NAME
+slurmctl\-cancel \- stop queued or running jobs, or single tasks of an
+array
+.SH SYNOPSIS
+.PP
+\f[B]slurmctl cancel\f[R] [\-n] [ID...]
+.SH DESCRIPTION
+Cancels queued or running jobs with scancel.
+An id is a job, or \f[CR]JOB_TASK\f[R] for one task of an array.
+.PP
+A command that acts takes ids as arguments, else the first field of each
+line on standard input.
+With neither it does nothing.
+.PP
+An id that is not in your queue is named and fails; the others are still
+cancelled.
+If squeue cannot be read, every id is handed to scancel.
+.SH OPTIONS
+.PD 0
+.TP 15n
+\f[B]\f[CB]ID\f[B]\f[R]
+Job, or JOB_TASK for one task of an array
+.TP 15n
+\f[B]\f[CB]\-n, \-\-dry\-run\f[B]\f[R]
+Print what would change, and change nothing
+.PD
+.SH OUTPUT
+One line for each id handed to scancel.
+With \f[CR]\-n\f[R] these ids are printed and nothing is cancelled.
+.SH EXAMPLES
+Cancel a job and one task of another:
+.RS 4n
+.EX
+slurmctl cancel 1234 1250_7
+.EE
+.RE
+.SH SEE ALSO
+\f[B]slurmctl\f[R](1), \f[B]slurmctl\-list\f[R](1), \f[B]scancel\f[R](1)
+.\" page of slurmctl, made by make docs

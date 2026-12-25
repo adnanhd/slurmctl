@@ -430,83 +430,74 @@ parse_args() {
   return 0
 }
 
+# help [VERB [KIND]]: the help of the tool, or of the commands of VERB, or of the command VERB KIND
 help() {
-  awk -F'\t' -v col=42 '
-    function line(l, d) { if (length(l) < col) printf "%-*s%s\n", col, l, d; else printf "%s\n%*s%s\n", l, col, "", d }
-    $1 == "about" { printf "slurmctl [OPTION...] COMMAND ...\n\n%s\n", $2 }
-    $1 == "group" { printf "\n%s:\n", $2 }
-    $1 == "cmd" { line("  " $2 ($3 == "" ? "" : " " $3), $4) }
-    $1 == "opt" {
-      if (!opts++) printf "\nOptions:\n"
-      n = split($2, sp, " "); l = (sp[1] ~ /^--/ ? "     " : "  ") $2
-      if ($3 != "") l = l (sp[n] ~ /^--/ ? "=" : " ") $3
-      line(l, $4)
+  awk -F'\t' -v verb="${1-}" -v kind="${2-}" '
+    # entry TERM TEXT: TERM, then TEXT from column 31 on, folded at 80 columns
+    function entry(l, d,    n, w, i, line) {
+      if (length(l) > 30) { print l; l = "" }
+      n = split(d, w, " "); line = sprintf("%-31s", l) w[1]
+      for (i = 2; i <= n; i++)
+        if (length(line) + 1 + length(w[i]) > 80) { print line; line = sprintf("%31s", "") w[i] } else line = line " " w[i]
+      print line
     }
-    END { printf "\nSee the slurmctl(1) man page for details.\n" }' "$SPEC"
+    function bare(s) { gsub(/\[(-[^]]*|OPTION\.\.\.)\] ?/, "", s); sub(/ $/, "", s); return s }
+    function option(sp, meta, d,    n, p, i, l) {
+      n = split(sp, p, " ")
+      for (i = 1; i <= n; i++) l = l (i > 1 ? ", " : "") p[i]
+      entry("  " l (meta == "" ? "" : " " meta), d)
+    }
+    $1 == "about" { about = $2 }
+    $1 == "verb" { verbs[$2] = $3 }
+    $1 == "group" { title[++groups] = $2 }
+    $1 == "cmd" { name[++cmds] = $2; syn[cmds] = $3; text[cmds] = $4; group[cmds] = groups }
+    $1 == "opt" { spell[++opts] = $2; meta[opts] = $3; odesc[opts] = $4; n = split($2, p, " "); for (i = 1; i <= n; i++) at[p[i]] = opts }
+    $1 == "arg" { acmd[++args] = $2; aname[args] = $3; adesc[args] = $4 }
+    $1 == "optfor" { own[$2, $3] = $4; added[$2] = added[$2] " [" $3 "]" }
+    END {
+      if (kind != "") for (c = 1; c <= cmds; c++) if (name[c] == verb " " kind) one = name[c]
+      for (c = 1; c <= cmds; c++)
+        if (one != "" ? name[c] == one : name[c] == verb || index(name[c], verb " ") == 1) sel[++sels] = c
+      if (!sels) {
+        printf "slurmctl [OPTION...] COMMAND [ARG...]\n\n%s.\n", about
+        for (g = 1; g <= groups; g++) {
+          printf "\n%s:\n", title[g]
+          for (c = 1; c <= cmds; c++) if (group[c] == g) { s = bare(syn[c]); entry("  " name[c] (s == "" ? "" : " " s), text[c]) }
+        }
+        printf "\nOptions:\n"
+        for (i = 1; i <= 4; i++) option(spell[i], meta[i], odesc[i])
+        printf "\nSee the slurmctl(1) man page for details.\n"
+        exit
+      }
+      for (j = 1; j <= sels; j++) { c = sel[j]; print "slurmctl " name[c] (syn[c] == "" ? "" : " " syn[c]) }
+      printf "\n%s.\n", one == "" && verb in verbs ? verbs[verb] : text[sel[1]]
+      for (i = 1; i <= args; i++) for (j = 1; j <= sels; j++)
+        if (name[sel[j]] == acmd[i] && !(aname[i] in seen)) {
+          if (!seen_args++) printf "\nArguments:\n"
+          seen[aname[i]] = 1; entry("  " aname[i], adesc[i])
+        }
+      for (j = 1; j <= sels; j++) {
+        c = name[sel[j]]; s = syn[sel[j]] added[c]
+        while (match(s, /\[-[-A-Za-z]+( [A-Z]+)?\]/)) {
+          split(substr(s, RSTART + 1, RLENGTH - 2), p, " "); s = substr(s, RSTART + RLENGTH)
+          i = at[p[1]]; term = p[1] " " p[2]
+          if ((c, p[1]) in done || term in shown) { done[c, p[1]] = 1; continue }
+          done[c, p[1]] = 1
+          shown[term] = 1
+          if (!seen_opts++) printf "\nOptions:\n"
+          option((c, p[1]) in own && p[1] == "--dry-run" ? p[1] : spell[i], p[2], (c, p[1]) in own ? own[c, p[1]] : odesc[i])
+        }
+      }
+      printf "\nCommon options:\n"
+      for (i = 1; i <= 3; i += 2) option(spell[i], meta[i], odesc[i])
+      split(name[sel[1]], p, " ")
+      printf "\nSee the slurmctl-%s(1) man page for details.\n", p[1]
+    }' "$SPEC"
 }
 
 version() {
   if [ -f "$SLURMCTL_HOME/VERSION" ]; then cat "$SLURMCTL_HOME/VERSION"
   else git -C "$SLURMCTL_HOME" describe --always --dirty 2>/dev/null || echo unknown; fi
-}
-
-# rst_page FILE: FILE with the text between each `.. @generated NAME` and its `.. @end NAME` line made from the spec and
-# the defaults, NAME being commands, options or settings
-rst_page() {
-  local cmds opts settings
-  # shellcheck disable=SC2016
-  local awk_lib='
-    function esc(s) { gsub(/\*/, "\\*", s); gsub(/`/, "\\`", s); gsub(/\|/, "\\|", s); return s }
-    function fold(s, pad,   n, w, i, line, out) {
-      n = split(s, w, " "); out = ""; line = pad
-      for (i = 1; i <= n; i++) {
-        if (line != pad && length(line) + 1 + length(w[i]) > 118) { out = out line "\n"; line = pad }
-        line = line (line == pad ? "" : " ") w[i]
-      }
-      return out line
-    }
-    # a word of a synopsis: options in bold, METAVARS in italics with the dots that follow them, the brackets around as they are
-    function word(w,   pre, post, core, dots) {
-      pre = ""; post = ""
-      while (w ~ /^[[(]/) { pre = pre substr(w, 1, 1); w = substr(w, 2) }
-      while (w ~ /[])., ]$/) { post = substr(w, length(w), 1) post; w = substr(w, 1, length(w) - 1) }
-      core = w; dots = ""
-      if (match(post, /^\.+/)) dots = substr(post, 1, RLENGTH)
-      if (core ~ /^--?[A-Za-z][-A-Za-z]*$/) core = "**" core "**"
-      else if (core ~ /^[A-Z][A-Z]+$/) { core = "*" core dots "*"; post = substr(post, length(dots) + 1) }
-      else if (core ~ /^[A-Z][A-Z]+=[A-Z][A-Z]+$/) { split(core, kv, "="); core = "*" kv[1] "*\\ =\\ *" kv[2] dots "*"; post = substr(post, length(dots) + 1) }
-      else core = esc(core)
-      return pre core post
-    }
-    function words(s,   n, w, i, out) {
-      n = split(s, w, " "); out = ""
-      for (i = 1; i <= n; i++) out = out (i > 1 ? " " : "") word(w[i])
-      return out
-    }'
-  cmds=$(awk -F'\t' "$awk_lib"'
-    $1 == "group" { print $2; s = ""; for (i = 0; i < length($2); i++) s = s "-"; print s; print "" }
-    $1 == "cmd" { printf "**slurmctl %s**%s\n   %s\n\n", $2, ($3 == "" ? "" : " " words($3)), esc($4) }' "$SPEC")
-  opts=$(awk -F'\t' "$awk_lib"'
-    $1 == "opt" { m = split($2, sp, " "); s = ""
-      for (i = 1; i <= m; i++) s = s (i > 1 ? ", " : "") "**" sp[i] "**"
-      if ($3 != "") s = s " *" $3 "*"
-      printf "%s\n   %s\n\n", s, esc($4) }' "$SPEC")
-  settings=$(awk "$awk_lib"'
-    NR <= 3 { next }
-    /^\[/ { sec = $0; gsub(/[][]/, "", sec); next }
-    /^#/ { sub(/^# ?/, ""); text = text (text == "" ? "" : " ") $0; next }
-    /=/ { k = $0; sub(/[ \t]*=.*/, "", k); v = $0; sub(/^[^=]*=[ \t]*/, "", v)
-          printf "**%s.%s**\n%s\n\n", sec, k, fold((text == "" ? "" : esc(text) " ") "Default: ``" v "``.", "   "); text = "" }
-    /^$/ { text = "" }' "$DEFAULTS")
-  CMDS=$cmds OPTS=$opts SETTINGS=$settings awk '
-    /^\.\. @generated (commands|options|settings)$/ {
-      print; print ""
-      body = ENVIRON[$3 == "commands" ? "CMDS" : $3 == "options" ? "OPTS" : "SETTINGS"]
-      if (body != "") print body
-      print ""; skip = 1; next
-    }
-    skip && /^\.\. @end / { skip = 0 }
-    !skip { print }' "$1"
 }
 
 # output HEADER...: records on stdin to stdout, on a terminal aligned under a header and states colored; a list
@@ -691,7 +682,7 @@ main() {
   while [ $# -gt 0 ]; do
     case $1 in
       -h | --help) help; exit 0 ;;
-      -V | --version) version; exit 0 ;;
+      -V | --version) printf 'slurmctl %s\n' "$(version)"; exit 0 ;;
       -n | --dry-run) DRY=1 ;;
       -C) [ $# -ge 2 ] || usage_error "-C needs a folder"; cd "$2" || usage_error "-C $2: no such folder"; shift ;;
       -*) usage_error "unknown option $1$(printf '%s\n' -h --help -V --version -n --dry-run -C | nearest "$1")" ;;
@@ -703,7 +694,7 @@ main() {
   verb=$1
   shift
   if [ "$verb" != submit ] && [ "$verb" != complete ]; then
-    for a in "$@"; do case $a in -h | --help) help; exit 0 ;; --) break ;; esac; done
+    for a in "$@"; do case $a in -h | --help) help "$verb" "${1-}"; exit 0 ;; --) break ;; esac; done
   fi
   load_config
   case $verb in

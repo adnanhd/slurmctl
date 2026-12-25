@@ -16,6 +16,7 @@ install: man/slurmctl.1
 	git describe --always --dirty > "$$SHARE/VERSION"
 	ln -sf "$$SHARE/slurmctl" "$$PREFIX/bin/slurmctl"
 	install -m 644 man/slurmctl.1 "$$PREFIX/share/man/man1/slurmctl.1"
+	python3 -B docs/pages.py install-man slurmctl "$$PREFIX/share/man/man1"
 	install -m 644 completions/slurmctl.bash "$$PREFIX/share/bash-completion/completions/slurmctl"
 	install -m 644 completions/slurmctl.fish "$$PREFIX/share/fish/vendor_completions.d/slurmctl.fish"
 	install -m 644 completions/_slurmctl "$$PREFIX/share/zsh/site-functions/_slurmctl"
@@ -24,16 +25,12 @@ uninstall:
 	rm -f "$$PREFIX/bin/slurmctl" "$$PREFIX/share/man/man1/slurmctl.1" \
 	  "$$PREFIX/share/bash-completion/completions/slurmctl" "$$PREFIX/share/fish/vendor_completions.d/slurmctl.fish" \
 	  "$$PREFIX/share/zsh/site-functions/_slurmctl"
+	python3 -B docs/pages.py uninstall-man slurmctl "$$PREFIX/share/man/man1"
 	rm -rf "$$SHARE/lib" "$$SHARE/libexec" "$$SHARE/slurmctl" "$$SHARE/VERSION"
 
-# docs/slurmctl.rst takes its commands, options and settings from lib/spec.tsv and lib/defaults.toml; pandoc renders
-# man/slurmctl.1 and site/slurmctl/index.html from the page. The help in the README comes from the spec too; tests/ checks all.
+# The pages are made from the help of slurmctl and docs/*.rst, and the help in the README from the same help
 docs:
-	SLURMCTL_HOME=. bash -c '. lib/core.sh; rst_page docs/slurmctl.rst' > docs/.slurmctl.rst.new
-	mv docs/.slurmctl.rst.new docs/slurmctl.rst
-	mkdir -p site/slurmctl
-	pandoc -f rst -s -t man -V pandoc-version= --lua-filter docs/man.lua docs/slurmctl.rst -o man/slurmctl.1
-	pandoc -f rst -s -t html5 --template docs/template.html --shift-heading-level-by=1 docs/slurmctl.rst -o site/slurmctl/index.html
+	python3 -B docs/pages.py write
 
 readme:
 	{ sed '/^<!-- help -->$$/q' README.md; echo '```'; ./slurmctl --help; echo '```'; \

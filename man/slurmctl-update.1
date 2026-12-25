@@ -1,0 +1,61 @@
+.TH "SLURMCTL\-UPDATE" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.ds AD l
+.nr HY 0
+.nh
+.ad l
+.ss 12 0
+.nr IN 5n
+.SH NAME
+slurmctl\-update \- change the time limit, partition or other settings
+of a job
+.SH SYNOPSIS
+.PP
+\f[B]slurmctl update\f[R] [\-n] [ID...
+KEY=VALUE...]
+.SH DESCRIPTION
+Changes settings of queued or running jobs with scontrol.
+Each \f[CR]KEY=VALUE\f[R] is set on each ID.
+Without arguments it reads records of id, key and value, as
+\f[CR]list settings\f[R] prints them.
+With neither it does nothing.
+.PP
+A key is one of \f[CR]update.keys\f[R], in capitals or not.
+Any other key is an error, except in a record whose key
+\f[CR]list settings\f[R] shows; such a record is skipped.
+So the whole list can be edited and fed back.
+.PP
+A value that means what the job already has is skipped, as a time limit
+in minutes or in the form of scontrol, or memory with or without its
+unit.
+.PP
+A value of a key named in \f[CR]update.values\f[R], such as a partition,
+must be one that Slurm lists.
+.PP
+If scontrol refuses the change, the job is read again, what did take
+effect is printed, and the command fails.
+.SH OPTIONS
+.PD 0
+.TP 15n
+\f[B]\f[CB]ID\f[B]\f[R]
+Job or task whose settings change
+.TP 15n
+\f[B]\f[CB]KEY=VALUE\f[B]\f[R]
+A key of update.keys and its new value
+.TP 15n
+\f[B]\f[CB]\-n, \-\-dry\-run\f[B]\f[R]
+Print what would change, and change nothing
+.PD
+.SH OUTPUT
+One record of id, key and value for each setting changed.
+With \f[CR]\-n\f[R] the same records are printed and nothing changes.
+.SH EXAMPLES
+Run four tasks at once, twelve hours:
+.RS 4n
+.EX
+slurmctl update 1234 ArrayTaskThrottle=4 TimeLimit=12:00:00
+.EE
+.RE
+.SH SEE ALSO
+\f[B]slurmctl\f[R](1), \f[B]slurmctl\-list\f[R](1),
+\f[B]slurmctl\f[R](5), \f[B]scontrol\f[R](1)
+.\" page of slurmctl, made by make docs

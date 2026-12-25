@@ -139,7 +139,7 @@ submit_lines() {
 cmd_submit() {
   local -a all=() logs=() cmd=() dirs=() opts=()
   local L day root id line rc=0 gpu= a o w= tmp comment= days=
-  case ${1-} in -h | --help) help; return 0 ;; esac
+  case ${1-} in -h | --help) help submit; return 0 ;; esac
   root=$(project_root)
   submit_parse "$@"
   [ "$SB_DRY" = 0 ] || DRY=1

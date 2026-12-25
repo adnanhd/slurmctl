@@ -27,57 +27,53 @@ slurmctl list logs --plain | slurmctl pack logs           # the day folders' log
 
 <!-- help -->
 ```
-slurmctl [OPTION...] COMMAND ...
+slurmctl [OPTION...] COMMAND [ARG...]
 
-Submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs.
+Submit Slurm jobs with their git commit, and follow jobs, nodes and logs.
 
 Job Commands:
-  submit [OPTION...] SCRIPT [ARG...]      Submit SCRIPT with sbatch, its commit in the job's comment
-  submit [OPTION...] -- CMD [ARG...]      Submit CMD as the whole job
-  submit [OPTION...] < LINES              Submit the command lines on stdin, several as one array
-  cancel [-n] [ID...]                     Cancel jobs or array tasks
-  resubmit [-n] [ID...]                   Submit the failed tasks of jobs again
-  update [-n] [ID... KEY=VALUE...]        Change settings of queued or running jobs
-
-Job List Commands:
-  list jobs [--all] [--state STATE] [--since DATE] [ID...]
-                                          Jobs with state, tasks, time, place, commit, command and comment
-  list tasks [--state STATE] [ID...]      The array tasks of jobs
-  list settings [ID...]                   Every setting scontrol shows for jobs
-  list usage [--gpu] [ID...]              CPU, memory, disk, network and GPU use of jobs, with flags
+  submit SCRIPT [ARG...]       Send a script to sbatch and note its git commit
+                               in the comment
+  submit -- CMD [ARG...]       Send one command as the whole job, without a
+                               script
+  submit < LINES               Send each command line on stdin as one task of an
+                               array
+  cancel [ID...]               Stop queued or running jobs, or single tasks of
+                               an array
+  resubmit [ID...]             Send jobs again; of an array only the tasks that
+                               failed
+  update [ID... KEY=VALUE...]  Change the time limit, partition or other
+                               settings of a job
+  list jobs [ID...]            State, time, node, commit and command of each job
+  list tasks [ID...]           State, time and node of each task of an array
+  list settings [ID...]        Everything that scontrol knows about a job
+  list usage [ID...]           CPU, memory, disk and GPU that a job really used
 
 Cluster Commands:
-  list nodes [--partition PART] [--state NODESTATE] [NODE...]
-                                          Nodes with state, partition, free CPUs, GPUs and memory
-  list partitions                         Partitions with state, time limit and nodes
-  list qos                                QOS the user may submit with
-  list accounts                           Accounts the user may charge
-  list allocation [--users] [ACCOUNT...]  Limits of accounts and quotas, and what is in use
+  list nodes [NODE...]         State, partition and free CPUs, GPUs and memory
+                               of each machine
+  list partitions              State, time limit and machines of each queue
+  list qos                     Service classes that the user may submit with
+  list accounts                Budgets that the user may charge
+  list allocation [ACCOUNT...] Limits and present use of accounts and disk
+                               quotas
 
 Log Commands:
-  list logs [--all] [--since DATE] [--plain] [ID...]
-                                          The out and err files of jobs, plain or packed
-  cat [-f] ID...                          Print the logs of jobs, tasks or streams
-  pack logs [-n] [--period PERIOD] [ID...]
-                                          Fold the logs of ended jobs into an image per week or month
+  list logs [ID...]            Paths of the out and err files of jobs, plain or
+                               packed
+  cat ID...                    Print the output of jobs, and follow it with -f
+  pack logs [ID...]            Fold the output of ended jobs into one image per
+                               week or month
 
 Setting Commands:
-  list config                             Every setting with its origin
+  list config                  Value of each key in force, and the file that
+                               sets it
 
 Options:
-  -h --help                               Show this help
-  -V --version                            Show the version
-  -n --dry-run                            Print what a write would do; write nothing
-  -C DIR                                  Run in DIR
-     --all                                Jobs of every project, not only this one
-     --state=STATE                        Only records in STATE; several are comma-separated
-     --since=DATE                         Only jobs submitted at or after DATE
-     --gpu                                Also sample the GPUs of running jobs with nvidia-smi
-     --partition=PART                     Only nodes of PART
-     --users                              Also each user's use of the accounts
-     --plain                              Only logs not packed yet
-     --period=PERIOD                      week or month, the span of an image; else pack.period
-  -f --follow                             Follow the log of a running job
+  -C DIR                       Run as if started in DIR
+  -n, --dry-run                Print what would change, and change nothing
+  -h, --help                   Print this help, or that of the command before it
+  -V, --version                Print the version and the git commit
 
 See the slurmctl(1) man page for details.
 ```
@@ -96,7 +92,7 @@ commands; packing logs needs `mksquashfs` and `unsquashfs` where the packer job 
 
 ## Configuration
 
-No settings file is needed. `~/.config/slurmctl/config.toml` changes keys for every machine and
+No settings file is needed. `~/.config/slurmctl/config.toml` changes keys for every host and
 `~/.local/share/slurmctl/config.toml` for this one, each over the shipped `lib/defaults.toml`; the format is `[section]`
 headers and `key = value` lines. `slurmctl list config` prints every setting with the file it came from.
 `SLURMCTL_CONFIG_DIR`, `SLURMCTL_DATA_DIR`, `SLURMCTL_STATE_DIR` and `SLURMCTL_CACHE_DIR` move the folders.

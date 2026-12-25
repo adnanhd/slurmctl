@@ -1,0 +1,332 @@
+.TH "SLURMCTL\-LIST" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.ds AD l
+.nr HY 0
+.nh
+.ad l
+.ss 12 0
+.nr IN 5n
+.SH NAME
+slurmctl\-list \- read jobs, their tasks and use, nodes, accounts, logs
+and the settings
+.SH SYNOPSIS
+.PP
+\f[B]slurmctl list\f[R] KIND [OPTION...]
+[ARG...]
+.SH DESCRIPTION
+Prints one kind of record.
+Without ids, \f[CR]jobs\f[R], \f[CR]tasks\f[R] and \f[CR]usage\f[R] show
+the jobs of the current project, and \f[CR]logs\f[R] those of their
+started tasks.
+\f[CR]settings\f[R] shows the queued jobs of the project.
+.PP
+An id or name that matches nothing is named and fails; the others are
+still listed.
+A filter that leaves nothing gives an empty answer.
+.SH KINDS
+.SS Job Commands
+.PP
+\f[B]jobs\f[R] [\-\-all] [\-\-state STATE] [\-\-since DATE] [ID...]
+.RS 4n
+State, time, node, commit and command of each job.
+.br
+Fields: id, state, tasks, name, partition, submitted, start, elapsed,
+nodes, reason, commit, command, comment
+.PD 0
+.TP 9n
+state
+running if any task runs, else pending, else failed
+.TP 9n
+tasks
+completed/running/pending/failed/total of an array, else \f[CR]\-\f[R]
+.TP 9n
+start
+of a pending job, the time that squeue expects
+.TP 9n
+commit
+first ten characters of the commit in the comment
+.TP 9n
+command
+submit line from accounting, else the command from squeue
+.TP 9n
+comment
+as Slurm holds it
+.PD
+.RE
+.PP
+\f[B]tasks\f[R] [\-\-state STATE] [ID...]
+.RS 4n
+State, time and node of each task of an array.
+.br
+Fields: id, state, start, elapsed, nodes, reason, exit, end
+.PD 0
+.TP 5n
+id
+\f[CR]JOB_TASK\f[R], or \f[CR]JOB\f[R] for a job that is no array
+.TP 5n
+end
+\f[CR]\-\f[R] until the task ends
+.PD
+.RE
+.PP
+\f[B]settings\f[R] [ID...]
+.RS 4n
+Everything that scontrol knows about a job.
+.br
+Fields: id, key, value
+.PD 0
+.TP 5n
+key
+every \f[CR]KEY=VALUE\f[R] of \f[CR]scontrol show job\f[R]
+.PD
+.RE
+.PP
+\f[B]usage\f[R] [\-\-gpu] [ID...]
+.RS 4n
+CPU, memory, disk and GPU that a job really used.
+.br
+Fields: id, state, elapsed, CPUs, CPU use, memory asked, peak memory,
+mean memory, read, written, network, GPUs, GPU use, GPU memory, flags
+.PD 0
+.TP 13n
+CPU use
+share of the CPU time that was used
+.TP 13n
+peak memory
+largest of the steps of the job, in bytes
+.TP 13n
+mean memory
+average across the tasks, in bytes
+.TP 13n
+read
+bytes read from disk, where accounted
+.TP 13n
+written
+bytes written to disk, where accounted
+.TP 13n
+network
+bytes over InfiniBand or Omni\-Path, where accounted
+.TP 13n
+GPU use
+share, from GPU samples, Slurm or \f[CR]\-\-gpu\f[R]
+.TP 13n
+flags
+see below
+.PD
+.RE
+.SS Cluster Commands
+.PP
+\f[B]nodes\f[R] [\-\-partition PART] [\-\-state NODESTATE] [NODE...]
+.RS 4n
+State, partition and free CPUs, GPUs and memory of each machine.
+.br
+Fields: node, partitions, state, free CPUs, CPUs, free GPUs, GPUs, free
+memory, memory, reason
+.PD 0
+.TP 11n
+state
+as sinfo prints it, such as idle, mixed or drained
+.TP 11n
+free CPUs
+0 in a state that is not in \f[CR]nodes.free_states\f[R]
+.TP 11n
+memory
+megabytes, as free memory is
+.PD
+.RE
+.PP
+\f[B]partitions\f[R]
+.RS 4n
+State, time limit and machines of each queue.
+.br
+Fields: partition, availability, time limit, nodes, CPUs
+.PD 0
+.TP 7n
+nodes
+allocated/idle/other/total
+.TP 7n
+CPUs
+allocated/idle/other/total
+.PD
+.RE
+.PP
+\f[B]qos\f[R]
+.RS 4n
+Service classes that the user may submit with.
+.br
+Fields: qos, priority, MaxWall, MaxTRESPU, MaxTRESPA, MaxJobsPU,
+MaxSubmitPU, GrpTRES
+.PD 0
+.TP 5n
+qos
+each one that your associations allow
+.PD
+.RE
+.PP
+\f[B]accounts\f[R]
+.RS 4n
+Budgets that the user may charge.
+.br
+Fields: account, cluster
+.RE
+.PP
+\f[B]allocation\f[R] [\-\-users] [ACCOUNT...]
+.RS 4n
+Limits and present use of accounts and disk quotas.
+.br
+Fields: id, limit, TRES, in use, granted, free
+.PD 0
+.TP 9n
+id
+what the limit holds for, see below
+.TP 9n
+limit
+the Grp or Max limit, or the quota
+.TP 9n
+granted
+\f[CR]\-\f[R] for no limit
+.TP 9n
+free
+granted less in use
+.PD
+.RE
+.SS Log Commands
+.PP
+\f[B]logs\f[R] [\-\-all] [\-\-since DATE] [\-\-plain] [ID...]
+.RS 4n
+Paths of the out and err files of jobs, plain or packed.
+.br
+Fields: id, kind, size, modified, path
+.PD 0
+.TP 6n
+id
+\f[CR]JOB.out\f[R] or \f[CR]JOB_TASK.err\f[R]; one shared file is listed
+as out
+.TP 6n
+kind
+plain or packed
+.TP 6n
+path
+\f[CR]IMAGE:ENTRY\f[R] for a packed file
+.PD
+.RE
+.SS Setting Commands
+.PP
+\f[B]config\f[R]
+.RS 4n
+Value of each key in force, and the file that sets it.
+.br
+Fields: key, value, origin
+.PD 0
+.TP 8n
+key
+a setting, or \f[CR]dirs.config\f[R], \f[CR]dirs.data\f[R],
+\f[CR]dirs.state\f[R], \f[CR]dirs.cache\f[R]
+.TP 8n
+origin
+the file that sets it; sdmr for a cache from \f[CR]SDMR_CACHE_HOME\f[R]
+.PD
+.RE
+.PP
+A field that is not known is \f[CR]\-\f[R].
+.PP
+A running job\(aqs use is read with sstat, an ended one\(aqs with sacct,
+all steps summed.
+With \f[CR]\-\-gpu\f[R] one nvidia\-smi sample is taken on each node of
+a running job.
+Slurm counts no files; quotas are in \f[CR]allocation\f[R].
+.PP
+The flags of \f[CR]usage\f[R] are cpu\-low, mem\-low and gpu\-low for a
+use below \f[CR]usage.cpu_low\f[R], \f[CR]usage.mem_low\f[R] or
+\f[CR]usage.gpu_low\f[R].
+mem\-spike and gpu\-spike mark a peak above \f[CR]usage.spike\f[R] times
+the mean.
+A job shorter than \f[CR]usage.min_elapsed\f[R] seconds has none.
+.PP
+An id of \f[CR]allocation\f[R] is an account, yours or one you name, or
+\f[CR]ACCOUNT/USER\f[R], \f[CR]qos:QOS\f[R], \f[CR]qos:QOS/ACCOUNT\f[R]
+or \f[CR]qos:QOS/USER\f[R].
+\f[CR]\-\-users\f[R] adds the associations and QOS limits of every user.
+Its TRES are those of \f[CR]allocation.tres\f[R], with jobs and wall
+time.
+A GrpTRESMins use counts TRES minutes since the last reset.
+.PP
+A quota of \f[CR]allocation.quota\f[R] has the id
+\f[CR]FILESYSTEM:GROUP\f[R], from lfs quota.
+It shows bytes and files of your group, the soft limit as quota and the
+hard one as limit.
+.PP
+\f[CR]ACCOUNT/PARTITION/QOS\f[R], for each that the partition allows,
+has the limit submit and the TRES jobs.
+It shows the jobs in use, granted and free under the tightest job limit
+of the account, association, QOS and partition.
+Each array task counts as a job.
+.PP
+The id of the cluster with the limit MaxArraySize and the TRES tasks is
+one more than the largest array index.
+.SH OPTIONS
+.PD 0
+.TP 19n
+\f[B]\f[CB]ID\f[B]\f[R]
+Jobs to show, in place of those of the project (jobs, tasks, usage)
+.TP 19n
+\f[B]\f[CB]ID\f[B]\f[R]
+Jobs to show, in place of the queued ones (settings)
+.TP 19n
+\f[B]\f[CB]ID\f[B]\f[R]
+Jobs or tasks whose log files to show (logs)
+.TP 19n
+\f[B]\f[CB]NODE\f[B]\f[R]
+Machines to show, in place of all (nodes)
+.TP 19n
+\f[B]\f[CB]ACCOUNT\f[B]\f[R]
+Accounts to show, in place of your own (allocation)
+.TP 19n
+\f[B]\f[CB]\-\-all\f[B]\f[R]
+Jobs of every project, not only the current one (jobs, logs)
+.TP 19n
+\f[B]\f[CB]\-\-state STATE\f[B]\f[R]
+Only the states named; commas join several (jobs, tasks)
+.TP 19n
+\f[B]\f[CB]\-\-since DATE\f[B]\f[R]
+Only jobs submitted at or after DATE (jobs, logs)
+.TP 19n
+\f[B]\f[CB]\-\-gpu\f[B]\f[R]
+Sample the GPUs of running jobs with nvidia\-smi (usage)
+.TP 19n
+\f[B]\f[CB]\-\-partition PART\f[B]\f[R]
+Only the machines of the partition PART (nodes)
+.TP 19n
+\f[B]\f[CB]\-\-state NODESTATE\f[B]\f[R]
+Only states that begin with a name given (nodes)
+.TP 19n
+\f[B]\f[CB]\-\-users\f[B]\f[R]
+Add the use of every other user of the accounts (allocation)
+.TP 19n
+\f[B]\f[CB]\-\-plain\f[B]\f[R]
+Only logs that are not packed yet (logs)
+.PD
+.SH EXAMPLES
+Show the free GPU machines of one partition:
+.RS 4n
+.EX
+slurmctl list nodes \-\-partition gpu \-\-state idle,mixed
+.EE
+.RE
+.PP
+Show how many more jobs may be sent:
+.RS 4n
+.EX
+slurmctl list allocation | awk \-F\(aq\(rst\(aq \(aq$2 == \(dqsubmit\(dq\(aq
+.EE
+.RE
+.PP
+Show every job of row r12:
+.RS 4n
+.EX
+slurmctl list jobs \-\-all | awk \-F\(aq\(rst\(aq \(aq$13 \(ti /(\(ha|,)row=r12(,|$)/\(aq
+.EE
+.RE
+.SH SEE ALSO
+\f[B]slurmctl\f[R](1), \f[B]slurmctl\f[R](5), \f[B]squeue\f[R](1),
+\f[B]sinfo\f[R](1), \f[B]sacct\f[R](1), \f[B]sshare\f[R](1)
+.\" page of slurmctl, made by make docs

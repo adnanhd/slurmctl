@@ -1,0 +1,133 @@
+.TH "SLURMCTL\-SUBMIT" "1" "2026\-12\-25" "slurmctl v0.2.2\-60\-g496b769\-dirty" "User Commands"
+.ds AD l
+.nr HY 0
+.nh
+.ad l
+.ss 12 0
+.nr IN 5n
+.SH NAME
+slurmctl\-submit \- send a script, a command or a list of commands to
+sbatch
+.SH SYNOPSIS
+.PP
+\f[B]slurmctl submit\f[R] [OPTION...]
+SCRIPT [ARG...]
+.PD 0
+.P
+.PD
+\f[B]slurmctl submit\f[R] [OPTION...]
+\-\- CMD [ARG...]
+.PD 0
+.P
+.PD
+\f[B]slurmctl submit\f[R] [OPTION...]
+< LINES
+.SH DESCRIPTION
+Sends a job with sbatch and prints its id.
+Every sbatch option is passed on, before or after SCRIPT.
+The words after SCRIPT go to the script, and \f[CR]\-\-\f[R] after it
+ends the options.
+.PP
+\f[CR]submit \-\- CMD [ARG...]\f[R] sends one command as the whole job.
+Each word reaches the command as it was typed, and the job is named
+after the command, a blank in the name as \f[CR]_\f[R].
+.PP
+Without a script or \f[CR]\-\-\f[R], each line on standard input is a
+command.
+One line makes one job.
+N lines make one array with tasks 0 to N\-1, where task I runs line I+1.
+\f[CR]\-\-array\f[R] cannot be given then.
+.PP
+The job is named after the first command of the lines.
+\f[CR]update ID ArrayTaskThrottle=N\f[R] limits how many tasks of an
+array run at once.
+With no script, \f[CR]\-\-\f[R] or lines, nothing is sent.
+.PP
+A script that is not found in the current folder is looked for in the
+project folder.
+.PP
+The comment of the job holds the items commit, branch, remote and
+project of the current folder, as far as git knows them.
+The items of \f[CR]\-\-comment\f[R], else of the script\(aqs
+\f[CR]#SBATCH\f[R] line, follow; an item of yours replaces one of the
+same key.
+.PP
+Items are \f[CR]KEY=VALUE\f[R] or plain text, apart by commas.
+A blank, a control byte, a comma and a \f[CR]%\f[R] that does not start
+a code are written as \f[CR]%XX\f[R].
+.PP
+Slurm keeps the comment in its accounting only where
+\f[CR]AccountingStoreFlags\f[R] has \f[CR]job_comment\f[R].
+Elsewhere it is read from the submit line that accounting keeps.
+.PP
+Each task writes to \f[CR]JOB.out\f[R] and \f[CR]JOB.err\f[R], or
+\f[CR]JOB_TASK.out\f[R] and \f[CR]JOB_TASK.err\f[R], in the folder of
+the day below \f[CR]logs.dir\f[R].
+An output or error file named by an option or by the script is used
+instead.
+.PP
+With \f[CR]logs.gpu_seconds\f[R] set, a job sent with \f[CR]\-\-\f[R] or
+as lines also writes GPU samples to \f[CR]JOB.gpu.tsv\f[R], or
+\f[CR]JOB_TASK.gpu.tsv\f[R].
+.PP
+\f[CR]\-\-dry\-run\f[R] after \f[CR]submit\f[R] prints the sbatch
+command and sends nothing, as \f[CR]\-n\f[R] before \f[CR]submit\f[R]
+does.
+A \f[CR]\-n\f[R] after \f[CR]submit\f[R] belongs to sbatch.
+.PP
+A value of an option named in \f[CR]submit.values\f[R], such as a
+partition, must be one that Slurm lists.
+.SH OPTIONS
+.PD 0
+.TP 11n
+\f[B]\f[CB]OPTION\f[B]\f[R]
+Any option of sbatch, passed on to it
+.TP 11n
+\f[B]\f[CB]SCRIPT\f[B]\f[R]
+Batch script, from here or else the project root
+.TP 11n
+\f[B]\f[CB]CMD\f[B]\f[R]
+Command that runs as the whole job
+.TP 11n
+\f[B]\f[CB]ARG\f[B]\f[R]
+Word passed on to the script or to CMD
+.TP 11n
+\f[B]\f[CB]LINES\f[B]\f[R]
+Command lines for sh on standard input
+.TP 11n
+\f[B]\f[CB]\-\-dry\-run\f[B]\f[R]
+Print what would change, and change nothing
+.PD
+.SH EXIT STATUS
+.PD 0
+.TP 7n
+0
+Success, also for an empty answer
+.TP 7n
+1
+A part failed or a name matched nothing; the rest was done
+.TP 7n
+2
+A wrong command, option, argument or setting
+.TP 7n
+other
+The exit status of sbatch when it refuses the job
+.PD
+.SH EXAMPLES
+Send two commands as one array:
+.RS 4n
+.EX
+printf \(aq%s\(rsn\(aq \(aqrun \-\-seed 1\(aq \(aqrun \-\-seed 2\(aq | slurmctl submit \-p gpu
+.EE
+.RE
+.PP
+Note the row r12 in the comment:
+.RS 4n
+.EX
+slurmctl submit \-\-comment=row=r12 \-\- python run.py
+.EE
+.RE
+.SH SEE ALSO
+\f[B]slurmctl\f[R](1), \f[B]slurmctl\-resubmit\f[R](1),
+\f[B]slurmctl\f[R](5), \f[B]sbatch\f[R](1)
+.\" page of slurmctl, made by make docs

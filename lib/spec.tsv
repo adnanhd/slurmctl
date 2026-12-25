@@ -1,43 +1,67 @@
-# The commands and options of slurmctl, the one source of its help, man page, completion and option parsing.
+# The commands and options of slurmctl, the one source of its help, completion and option parsing.
 # about	WHAT THE TOOL DOES
+# verb	FIRST WORD	WHAT ITS COMMANDS DO
 # group	TITLE
 # cmd	COMMAND	SYNOPSIS	DESCRIPTION
 # opt	SPELLINGS	METAVAR	DESCRIPTION
-about	Submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs.
+# arg	COMMAND	ARGUMENT	DESCRIPTION
+# optfor	COMMAND	OPTION	DESCRIPTION, in place of that of the opt line
+about	Submit Slurm jobs with their git commit, and follow jobs, nodes and logs
+verb	submit	Send a script, a command or a list of commands to sbatch
+verb	list	Read jobs, their tasks and use, nodes, accounts, logs and the settings
 group	Job Commands
-cmd	submit	[OPTION...] SCRIPT [ARG...]	Submit SCRIPT with sbatch, its commit in the job's comment
-cmd	submit	[OPTION...] -- CMD [ARG...]	Submit CMD as the whole job
-cmd	submit	[OPTION...] < LINES	Submit the command lines on stdin, several as one array
-cmd	cancel	[-n] [ID...]	Cancel jobs or array tasks
-cmd	resubmit	[-n] [ID...]	Submit the failed tasks of jobs again
-cmd	update	[-n] [ID... KEY=VALUE...]	Change settings of queued or running jobs
-group	Job List Commands
-cmd	list jobs	[--all] [--state STATE] [--since DATE] [ID...]	Jobs with state, tasks, time, place, commit, command and comment
-cmd	list tasks	[--state STATE] [ID...]	The array tasks of jobs
-cmd	list settings	[ID...]	Every setting scontrol shows for jobs
-cmd	list usage	[--gpu] [ID...]	CPU, memory, disk, network and GPU use of jobs, with flags
+cmd	submit	[OPTION...] SCRIPT [ARG...]	Send a script to sbatch and note its git commit in the comment
+cmd	submit	[OPTION...] -- CMD [ARG...]	Send one command as the whole job, without a script
+cmd	submit	[OPTION...] < LINES	Send each command line on stdin as one task of an array
+cmd	cancel	[-n] [ID...]	Stop queued or running jobs, or single tasks of an array
+cmd	resubmit	[-n] [ID...]	Send jobs again; of an array only the tasks that failed
+cmd	update	[-n] [ID... KEY=VALUE...]	Change the time limit, partition or other settings of a job
+cmd	list jobs	[--all] [--state STATE] [--since DATE] [ID...]	State, time, node, commit and command of each job
+cmd	list tasks	[--state STATE] [ID...]	State, time and node of each task of an array
+cmd	list settings	[ID...]	Everything that scontrol knows about a job
+cmd	list usage	[--gpu] [ID...]	CPU, memory, disk and GPU that a job really used
 group	Cluster Commands
-cmd	list nodes	[--partition PART] [--state NODESTATE] [NODE...]	Nodes with state, partition, free CPUs, GPUs and memory
-cmd	list partitions		Partitions with state, time limit and nodes
-cmd	list qos		QOS the user may submit with
-cmd	list accounts		Accounts the user may charge
-cmd	list allocation	[--users] [ACCOUNT...]	Limits of accounts and quotas, and what is in use
+cmd	list nodes	[--partition PART] [--state NODESTATE] [NODE...]	State, partition and free CPUs, GPUs and memory of each machine
+cmd	list partitions		State, time limit and machines of each queue
+cmd	list qos		Service classes that the user may submit with
+cmd	list accounts		Budgets that the user may charge
+cmd	list allocation	[--users] [ACCOUNT...]	Limits and present use of accounts and disk quotas
 group	Log Commands
-cmd	list logs	[--all] [--since DATE] [--plain] [ID...]	The out and err files of jobs, plain or packed
-cmd	cat	[-f] ID...	Print the logs of jobs, tasks or streams
-cmd	pack logs	[-n] [--period PERIOD] [ID...]	Fold the logs of ended jobs into an image per week or month
+cmd	list logs	[--all] [--since DATE] [--plain] [ID...]	Paths of the out and err files of jobs, plain or packed
+cmd	cat	[-f] ID...	Print the output of jobs, and follow it with -f
+cmd	pack logs	[-n] [--period PERIOD] [ID...]	Fold the output of ended jobs into one image per week or month
 group	Setting Commands
-cmd	list config		Every setting with its origin
-opt	-h --help		Show this help
-opt	-V --version		Show the version
-opt	-n --dry-run		Print what a write would do; write nothing
-opt	-C	DIR	Run in DIR
-opt	--all		Jobs of every project, not only this one
-opt	--state	STATE	Only records in STATE; several are comma-separated
+cmd	list config		Value of each key in force, and the file that sets it
+opt	-C	DIR	Run as if started in DIR
+opt	-n --dry-run		Print what would change, and change nothing
+opt	-h --help		Print this help, or that of the command before it
+opt	-V --version		Print the version and the git commit
+opt	--all		Jobs of every project, not only the current one
+opt	--state	STATE	Only the states named; commas join several
 opt	--since	DATE	Only jobs submitted at or after DATE
-opt	--gpu		Also sample the GPUs of running jobs with nvidia-smi
-opt	--partition	PART	Only nodes of PART
-opt	--users		Also each user's use of the accounts
-opt	--plain		Only logs not packed yet
-opt	--period	PERIOD	week or month, the span of an image; else pack.period
-opt	-f --follow		Follow the log of a running job
+opt	--gpu		Sample the GPUs of running jobs with nvidia-smi
+opt	--partition	PART	Only the machines of the partition PART
+opt	--users		Add the use of every other user of the accounts
+opt	--plain		Only logs that are not packed yet
+opt	--period	PERIOD	Span of one image, week or month, over pack.period
+opt	-f --follow		Keep printing what a running job writes
+optfor	submit	--dry-run	Print what would change, and change nothing
+optfor	list nodes	--state	Only states that begin with a name given
+arg	submit	OPTION	Any option of sbatch, passed on to it
+arg	submit	SCRIPT	Batch script, from here or else the project root
+arg	submit	CMD	Command that runs as the whole job
+arg	submit	ARG	Word passed on to the script or to CMD
+arg	submit	LINES	Command lines for sh on standard input
+arg	cancel	ID	Job, or JOB_TASK for one task of an array
+arg	resubmit	ID	Job, or JOB_TASK to send that one task
+arg	update	ID	Job or task whose settings change
+arg	update	KEY=VALUE	A key of update.keys and its new value
+arg	list jobs	ID	Jobs to show, in place of those of the project
+arg	list tasks	ID	Jobs to show, in place of those of the project
+arg	list settings	ID	Jobs to show, in place of the queued ones
+arg	list usage	ID	Jobs to show, in place of those of the project
+arg	list nodes	NODE	Machines to show, in place of all
+arg	list allocation	ACCOUNT	Accounts to show, in place of your own
+arg	list logs	ID	Jobs or tasks whose log files to show
+arg	cat	ID	Job, task or stream, such as 12, 12_3 or 12.err
+arg	pack logs	ID	Jobs whose log files go into images
