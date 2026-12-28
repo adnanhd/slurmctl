@@ -78,7 +78,7 @@ log_streams() {
   [ -n "$std" ] || batch_options
   {
     for k in "${!BATCH_TAKES[@]}"; do printf 'B\t%s\t%s\t%s\n' "$k" "${BATCH_TAKES[$k]}" "${BATCH_LONG[$k]}"; done
-    wrap squeue -u "$USER" -h -r -O "JobArrayID:$SEP,JobID:$SEP,NodeList:$SEP,STDOUT:$SEP,STDERR:$SEP" </dev/null |
+    wrap squeue -a -u "$USER" -h -r -O "JobArrayID:$SEP,JobID:$SEP,NodeList:$SEP,STDOUT:$SEP,STDERR:$SEP" </dev/null |
       fields Q 6 || say "squeue failed; the logs of queued jobs are read from accounting"
     accounting A "JobID,JobIDRaw,State,End,JobName,NodeList,WorkDir,Comment${std:+,StdOut,StdErr},SubmitLine" -X "${ACCT[@]}" ||
       say "sacct failed; logs are missing"

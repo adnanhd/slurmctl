@@ -194,7 +194,7 @@ cmd_cancel() {
   [ ${#ids[@]} -gt 0 ] || return 0
   for id in "${ids[@]}"; do valid_id "$id" || usage_error "cancel: not a job id: $id"; done
   # an id the user's queue lacks is an error, and the others are cancelled
-  if queue=$(wrap squeue -u "$USER" -h -r -o '%i %F %A' </dev/null 2>/dev/null); then
+  if queue=$(wrap squeue -a -u "$USER" -h -r -o '%i %F %A' </dev/null 2>/dev/null); then
     while IFS=$'\t' read -r st id; do
       if [ "$st" = ok ]; then ok+=("$id"); else say "cancel: no queued job $id$(tr ' ' '\n' <<<"$queue" | sort -u | nearest "$id")"; rc=1; fi
     done < <(printf '%s\n' "${ids[@]}" | awk -v q="$queue" '

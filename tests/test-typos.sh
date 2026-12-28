@@ -39,7 +39,7 @@ EOF
 cat >"$SANDBOX/bin/squeue" <<'EOF'
 #!/usr/bin/env bash
 { printf 'squeue'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
-case " $* " in *" %i %F "*) printf '%s\n' '1001 1001' '1002_3 1002' ;; esac
+case " $* " in *" %i %F "*) printf '%s\n' '1001 1001' '1002_3 1002'; case " $* " in *" -a "*) echo '1005 1005' ;; esac ;; esac
 EOF
 chmod +x "$SANDBOX/bin/"*
 echo 4242 >"$STUBS/sbatch.out"
@@ -131,6 +131,8 @@ check "cancel of an id the queue lacks fails while the others are cancelled" tes
 check "only the queued id reaches scancel" has "$(grep '^scancel' "$STUB_LOG")" "scancel 1001"
 run "$S" cancel 1009
 check "naming the closest queued id" has "$ERR" "cancel: no queued job 1009; did you mean 1001?"
+run "$S" -n cancel 1005
+check "a job of a hidden partition, which squeue prints with -a alone, passes" test "$RC" = 0
 run "$S" -n cancel 1002_3
 check "a task of a queued array passes" test "$RC" = 0
 out=$("$S" list settings 1234 9999 2>/dev/null) && r=0 || r=$?

@@ -419,8 +419,9 @@ fields() {
     END { if (NR) put(r) }'
 }
 
-# queue KIND FORMAT: the user's jobs in the queue, each task by itself, with the fields of FORMAT, words such as %T
-queue() { wrap squeue -u "$USER" -h -r -o "${2// /$SEP}" </dev/null | fields "$1" "$(wc -w <<<"$2")"; }
+# queue KIND FORMAT: the user's jobs in the queue, those of hidden partitions too (-a), each task by itself, with the fields
+# of FORMAT, words such as %T
+queue() { wrap squeue -a -u "$USER" -h -r -o "${2// /$SEP}" </dev/null | fields "$1" "$(wc -w <<<"$2")"; }
 
 # accounting KIND FIELDS OPTION...: the records of sacct, with the fields of FIELDS, joined by commas
 accounting() { wrap sacct -n -P "--delimiter=$SEP" "${@:3}" -o "$2" </dev/null | fields "$1" "$(tr ',' '\n' <<<"$2" | wc -l)"; }
