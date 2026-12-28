@@ -43,8 +43,8 @@ echo_programs holds sbatch, squeue, sacct, scontrol, scancel, sinfo, sstat, srun
 
 colors holds the numbers of terminal colors with semicolons between them; 2 is dim.
 
-jobs
-----
+[jobs]
+------
 
 The jobs that lists and resubmit take.
 
@@ -76,8 +76,8 @@ failed holds FAILED, TIMEOUT, OUT_OF_MEMORY, NODE_FAIL, BOOT_FAIL and DEADLINE.
 
 ended holds the failed states and COMPLETED, CANCELLED, PREEMPTED and REVOKED.
 
-logs
-----
+[logs]
+------
 
 The place of log files, and the GPU samples beside them.
 
@@ -94,8 +94,8 @@ The place of log files, and the GPU samples beside them.
      - 60
      - Seconds between GPU samples
 
-watch
------
+[watch]
+-------
 
 The looks of ``watch``.
 
@@ -109,8 +109,8 @@ The looks of ``watch``.
      - 60
      - Seconds between two looks
 
-usage
------
+[usage]
+-------
 
 The flags of ``list usage``.
 
@@ -136,8 +136,8 @@ The flags of ``list usage``.
      - 600
      - Seconds before a job is flagged
 
-nodes
------
+[nodes]
+-------
 
 The states of hosts.
 
@@ -160,8 +160,8 @@ states holds allocated, blocked, completing, down, drained, draining, fail, fail
 perfctrs, planned, power_down, powered_down, powering_down, powering_up, reboot_issued, reboot_requested, reserved and
 unknown.
 
-allocation
-----------
+[allocation]
+------------
 
 The content of ``list allocation``.
 
@@ -178,8 +178,8 @@ The content of ``list allocation``.
      - empty
      - File systems asked with lfs quota
 
-update
-------
+[update]
+--------
 
 The keys of ``update``.
 
@@ -199,8 +199,8 @@ Requeue, ReservationName, StartTime, TimeLimit, TimeMin and WorkDir.
 
 A value in the file is one string, its words apart by commas without blanks.
 
-submit.values
--------------
+[submit.values]
+---------------
 
 The sbatch options whose values are checked, each against a list kind.
 
@@ -226,8 +226,8 @@ The sbatch options whose values are checked, each against a list kind.
      - nodes
      - Checks ``--exclude``
 
-update.values
--------------
+[update.values]
+---------------
 
 The keys of ``update`` whose values are checked, each against a list kind.
 
@@ -252,6 +252,9 @@ The keys of ``update`` whose values are checked, each against a list kind.
    * - ``ReqNodeList``
      - nodes
      - Checks the required nodes
+
+**list config** also prints the four folders in use, as ``dirs.config``, ``dirs.data``, ``dirs.state`` and
+``dirs.cache``.
 
 FILES
 =====

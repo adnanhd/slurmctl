@@ -1,5 +1,5 @@
 '\" t
-.TH "SLURMCTL" "5" "2026\-12\-26" "slurmctl v0.2.2\-67\-g7fb57c3\-dirty" "File Formats"
+.TH "SLURMCTL" "5" "2026\-12\-26" "slurmctl v0.2.2\-70\-g672c7b9\-dirty" "File Formats"
 .ds AD l
 .nr HY 0
 .nh
@@ -68,7 +68,7 @@ sstat, srun, sacctmgr and lfs.
 .PP
 colors holds the numbers of terminal colors with semicolons between
 them; 2 is dim.
-.SS jobs
+.SS [jobs]
 The jobs that lists and resubmit take.
 .PP
 .TS
@@ -127,7 +127,7 @@ DEADLINE.
 .PP
 ended holds the failed states and COMPLETED, CANCELLED, PREEMPTED and
 REVOKED.
-.SS logs
+.SS [logs]
 The place of log files, and the GPU samples beside them.
 .PP
 .TS
@@ -156,7 +156,7 @@ T}@T{
 Seconds between GPU samples
 T}
 .TE
-.SS watch
+.SS [watch]
 The looks of \f[CR]watch\f[R].
 .PP
 .TS
@@ -178,7 +178,7 @@ T}@T{
 Seconds between two looks
 T}
 .TE
-.SS usage
+.SS [usage]
 The flags of \f[CR]list usage\f[R].
 .PP
 .TS
@@ -228,7 +228,7 @@ T}@T{
 Seconds before a job is flagged
 T}
 .TE
-.SS nodes
+.SS [nodes]
 The states of hosts.
 .PP
 .TS
@@ -264,7 +264,7 @@ states holds allocated, blocked, completing, down, drained, draining,
 fail, failing, future, idle, inval, maint, mixed, perfctrs, planned,
 power_down, powered_down, powering_down, powering_up, reboot_issued,
 reboot_requested, reserved and unknown.
-.SS allocation
+.SS [allocation]
 The content of \f[CR]list allocation\f[R].
 .PP
 .TS
@@ -293,7 +293,7 @@ T}@T{
 File systems asked with lfs quota
 T}
 .TE
-.SS update
+.SS [update]
 The keys of \f[CR]update\f[R].
 .PP
 .TS
@@ -324,7 +324,7 @@ TimeMin and WorkDir.
 .PP
 A value in the file is one string, its words apart by commas without
 blanks.
-.SS submit.values
+.SS [submit.values]
 The sbatch options whose values are checked, each against a list kind.
 .PP
 .TS
@@ -374,7 +374,7 @@ T}@T{
 Checks \f[CR]\-\-exclude\f[R]
 T}
 .TE
-.SS update.values
+.SS [update.values]
 The keys of \f[CR]update\f[R] whose values are checked, each against a
 list kind.
 .PP
@@ -425,6 +425,10 @@ T}@T{
 Checks the required nodes
 T}
 .TE
+.PP
+\f[B]list config\f[R] also prints the four folders in use, as
+\f[CR]dirs.config\f[R], \f[CR]dirs.data\f[R], \f[CR]dirs.state\f[R] and
+\f[CR]dirs.cache\f[R].
 .SH FILES
 .PD 0
 .TP 4n

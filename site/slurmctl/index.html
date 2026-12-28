@@ -1049,7 +1049,7 @@ and its file.</p>
 sstat, srun, sacctmgr and lfs.</p>
 <p>colors holds the numbers of terminal colors with semicolons between
 them; 2 is dim.</p>
-<h4 id="jobs">jobs</h4>
+<h4 id="jobs">[jobs]</h4>
 <p>The jobs that lists and resubmit take.</p>
 <table>
 <thead>
@@ -1093,7 +1093,7 @@ REQUEUED and RESIZING.</p>
 DEADLINE.</p>
 <p>ended holds the failed states and COMPLETED, CANCELLED, PREEMPTED and
 REVOKED.</p>
-<h4 id="logs">logs</h4>
+<h4 id="logs">[logs]</h4>
 <p>The place of log files, and the GPU samples beside them.</p>
 <table>
 <thead>
@@ -1116,7 +1116,7 @@ REVOKED.</p>
 </tr>
 </tbody>
 </table>
-<h4 id="watch">watch</h4>
+<h4 id="watch">[watch]</h4>
 <p>The looks of <code>watch</code>.</p>
 <table>
 <thead>
@@ -1134,7 +1134,7 @@ REVOKED.</p>
 </tr>
 </tbody>
 </table>
-<h4 id="usage">usage</h4>
+<h4 id="usage">[usage]</h4>
 <p>The flags of <code>list usage</code>.</p>
 <table>
 <thead>
@@ -1172,7 +1172,7 @@ REVOKED.</p>
 </tr>
 </tbody>
 </table>
-<h4 id="nodes">nodes</h4>
+<h4 id="nodes">[nodes]</h4>
 <p>The states of hosts.</p>
 <table>
 <thead>
@@ -1200,7 +1200,7 @@ REVOKED.</p>
 fail, failing, future, idle, inval, maint, mixed, perfctrs, planned,
 power_down, powered_down, powering_down, powering_up, reboot_issued,
 reboot_requested, reserved and unknown.</p>
-<h4 id="allocation">allocation</h4>
+<h4 id="allocation">[allocation]</h4>
 <p>The content of <code>list allocation</code>.</p>
 <table>
 <thead>
@@ -1223,7 +1223,7 @@ reboot_requested, reserved and unknown.</p>
 </tr>
 </tbody>
 </table>
-<h4 id="update">update</h4>
+<h4 id="update">[update]</h4>
 <p>The keys of <code>update</code>.</p>
 <table>
 <thead>
@@ -1248,7 +1248,7 @@ QOS, ReqNodeList, Requeue, ReservationName, StartTime, TimeLimit,
 TimeMin and WorkDir.</p>
 <p>A value in the file is one string, its words apart by commas without
 blanks.</p>
-<h4 id="submit.values">submit.values</h4>
+<h4 id="submit.values">[submit.values]</h4>
 <p>The sbatch options whose values are checked, each against a list
 kind.</p>
 <table>
@@ -1287,7 +1287,7 @@ kind.</p>
 </tr>
 </tbody>
 </table>
-<h4 id="update.values">update.values</h4>
+<h4 id="update.values">[update.values]</h4>
 <p>The keys of <code>update</code> whose values are checked, each
 against a list kind.</p>
 <table>
@@ -1326,6 +1326,9 @@ against a list kind.</p>
 </tr>
 </tbody>
 </table>
+<p><strong>list config</strong> also prints the four folders in use, as
+<code>dirs.config</code>, <code>dirs.data</code>,
+<code>dirs.state</code> and <code>dirs.cache</code>.</p>
 <h3 id="files-1">FILES</h3>
 <dl>
 <dt><code>~/.config/slurmctl/config.toml</code></dt>
@@ -1348,6 +1351,6 @@ gpu_seconds = 10</code></pre>
 <p><strong>slurmctl</strong>(1), <strong>sdmr-glossary</strong>(7)</p>
 </main>
 <footer><span>slurmctl
-v0.2.2-67-g7fb57c3-dirty</span><span>2026-12-26</span><span>SLURMCTL(1)</span></footer>
+v0.2.2-70-g672c7b9-dirty</span><span>2026-12-26</span><span>SLURMCTL(1)</span></footer>
 </body>
 </html>

@@ -25,6 +25,9 @@ slurmctl resubmit 1234                                    # the failed tasks aga
 slurmctl list tasks --state pending 1234 | slurmctl cancel
 ```
 
+The job lists take `--all` for every project and `--since` for older jobs. `list allocation --users` adds the other
+users of each account.
+
 ## Commands
 
 <!-- help -->
