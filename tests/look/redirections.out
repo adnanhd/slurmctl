@@ -1,0 +1,4 @@
+  [1mborg[0m list ::a [1;33m2>[0m[2m/dev/[0mnull [1;33m>[0m[2m/srv/a/[0mlist [2m\[0m
+    [1;33m&&[0m [1msort[0m [1;33m<[0m in [1;33m>>[0m out [1;33m2>&1[0m [2m\[0m
+    [1;33m&&[0m [1mprintf[0m [36m'%s\n'[0m x [1;33m>&2[0m [2m\[0m
+    [1;33m&&[0m [1mcat[0m a[1;33m>[0m b [1;33m&>[0m[2m/dev/[0mnull

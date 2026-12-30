@@ -1,0 +1,2 @@
+44 1 command
+{ echo a; { echo bbbbbbbbbbbbbbbbbbbbbbbbb; echo cccccccccccccccc; }; { echo d; }; } 2>&1 | { sort --unique --reverse; echo 'e; f'; } && ls

@@ -1,0 +1,2 @@
+  if ! [1mls[0m [34m-d[0m [2m/srv/[0ma[1;33m;[0m then [1mexit[0m[1;33m;[0m fi[1;33m;[0m while time [1mread[0m [34m-r[0m a[1;33m;[0m do [1mecho[0m[1;33m;[0m done[1;33m;[0m [2m\[0m
+  for a in b[1;33m;[0m do [1mls[0m[1;33m;[0m done

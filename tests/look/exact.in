@@ -1,0 +1,2 @@
+20 1 command
+ls aaaaaaaa bbbbb && ls aaaaaaaa bbb && ls aaaaaaaa bbbb && ls aaaaaaaa bbb c && ls aaaaaaaa bbbbbb

@@ -1,0 +1,2 @@
+  for f in *.tex[1;33m;[0m do if [1mgrep[0m [34m-q[0m table [36m"$f"[0m[1;33m;[0m then [1mlatexmk[0m [34m-pdf[0m [36m"$f"[0m [1;33m||[0m [1mexit[0m 1[1;33m;[0m [2m\[0m
+  fi[1;33m;[0m done

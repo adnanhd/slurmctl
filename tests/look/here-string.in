@@ -1,0 +1,2 @@
+80 1 command
+cat <<<word | sort && wc -c <<< 'two words'

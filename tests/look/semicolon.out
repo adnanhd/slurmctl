@@ -1,0 +1,3 @@
+  [1mmkdir[0m [34m-p[0m logs[1;33m;[0m [2m\[0m
+  [1mnohup[0m python train.py [34m--seed[0m 1 [1;33m&[0m [2m\[0m
+  [1mecho[0m $![1;33m;[0m [1mls[0m[1;33m;[0m [1mwc[0m [34m-l[0m [2mlogs/[0m1.log[1;33m;[0m [1mwait[0m

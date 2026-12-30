@@ -1,0 +1,2 @@
+110 1 command
+borg list ::a 2>/dev/null >/srv/a/list && sort < in >> out 2>&1 && printf '%s\n' x >&2 && cat a> b &>/dev/null

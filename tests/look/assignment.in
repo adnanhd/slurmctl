@@ -1,0 +1,2 @@
+80 1 command
+OFFLINE=1 CACHE=/srv/a/cache python train.py && env -C /srv/a zip -q -@ - > b.zip

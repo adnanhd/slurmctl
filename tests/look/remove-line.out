@@ -1,0 +1,3 @@
+  [1mprintf[0m [36m'%s\0'[0m [2mtex/deck/[0mdeck.tex [2mtex/[0mproje.tex [2m\[0m
+    [1;33m|[0m [1menv[0m [34m-C[0m [2m/data/reports/university__vision-lab__alice-carl/sample-project/[0m26w53 [2m\[0m
+        xargs [34m-0[0m rm [34m--[0m

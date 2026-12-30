@@ -1,0 +1,8 @@
+  [1;33m{[0m [1msqueue[0m [34m-a[0m [34m-u[0m alice [34m-h[0m [34m-r[0m [34m-o[0m %F_%K@@%T@@%P@@%j@@%V@@%S@@%M@@%N@@%r@@%Z [1;33m||[0m [1mecho[0m squeue failed[1;33m;[0m [2m\[0m
+    [1mecho[0m sacct[1;33m;[0m [2m\[0m
+    [1msacct[0m [34m-n[0m [34m-P[0m [34m--delimiter=[0m@@ [34m-X[0m [34m-u[0m alice [34m-S[0m 2026-12-16T11:41:52 [2m\[0m
+      [34m-o[0m JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason [2m\[0m
+      [1;33m||[0m [1mecho[0m sacct failed[1;33m;[0m [1;33m}[0m [2m\[0m
+    [1;33m|[0m [1menv[0m LC_ALL=C awk [34m-v[0m list=jobs [34m-v[0m root=[2m/home/alice/[0msegment [2m\[0m
+        [34m-f[0m [2m~/.local/share/slurmctl/lib/[0mjobs.awk [2m\[0m
+    [1;33m|[0m [1msort[0m [34m-V[0m [1;33m|[0m [1mawk[0m [34m-v[0m list=jobs [34m-v[0m color=1 [34m-f[0m [2m~/.local/share/slurmctl/lib/[0mtable.awk

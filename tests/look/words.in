@@ -1,0 +1,2 @@
+80 1 command
+if ! ls -d /srv/a; then exit; fi; while time read -r a; do echo; done; for a in b; do ls; done

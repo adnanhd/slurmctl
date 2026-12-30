@@ -1,0 +1,2 @@
+24 1 command
+{ echo aaaa; echo b; } | { echo a; echo b; } | { echo aa; echo b; } && { echo aaa; echo b; }

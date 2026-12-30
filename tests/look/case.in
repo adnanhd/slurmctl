@@ -1,0 +1,2 @@
+80 1 command
+case $1 in a | b) ls ;; *) echo '*' ;; esac; [[ $a == b && -n $c ]]

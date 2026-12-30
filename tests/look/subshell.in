@@ -1,0 +1,2 @@
+60 1 command
+(cd /srv && ls -l; echo done) && ls --all --human-readable --sort=time /srv/data/tmp

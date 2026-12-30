@@ -1,0 +1,2 @@
+200 1 command
+printf 'sha256:0b33d9c1e7f0a4f2c55b6c1ce4e0a9b8\t%s\n0b33d9c1e7f0a4f2c55b6c1ce4e0a9b8' && ls /srv/images/0b33d9c1e7f0a4f2c55b6c1ce4e0a9b8d7c6f5e4.sif 0b33d9c1e7f0a4f2c55b6c1ce4e0a9b --id=0b33d9c1e7f0a4f2c55b6c1ce4e0a9b8

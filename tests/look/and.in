@@ -1,0 +1,2 @@
+80 1 command
+cp --preserve=mode,timestamps -- ~/session/26w53/sample-project-26w53-deck.pdf .tierctl-work.1 && mv -T -- .tierctl-work.1 sample-project-26w53-deck.pdf

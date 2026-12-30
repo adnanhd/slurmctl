@@ -1,0 +1,2 @@
+60 1 command
+schlenk list rows | awk '$3 == "done"' | cut -f 1 | sort -V | uniq -c | sort -rn | head -n 5 && echo ok

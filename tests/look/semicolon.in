@@ -1,0 +1,2 @@
+40 1 command
+mkdir -p logs; nohup python train.py --seed 1 & echo $!; ls; wc -l logs/1.log; wait

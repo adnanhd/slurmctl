@@ -1,0 +1,2 @@
+80 1 command
+ls|wc -l&&(cd /srv;ls)||exit 1;wait&

@@ -1,0 +1,2 @@
+80 1 command
+printf '%s\0' tex/deck/deck.tex tex/proje.tex | env -C /data/reports/university__vision-lab__alice-carl/sample-project/26w53 xargs -0 rm --

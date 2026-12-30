@@ -1,0 +1,2 @@
+80 0 command
+printf '%s\n' a b | rclone copy --timeout=300s --contimeout=60s --ignore-times --files-from-raw=- --max-delete 50 --links . drive:Research/b && echo sent

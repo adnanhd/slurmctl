@@ -1,0 +1,2 @@
+40 1 command
+sbatch --parsable --comment project=segment -p gpu --time 2:00:00 -- train.slurm --seed 1

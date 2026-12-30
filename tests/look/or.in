@@ -1,0 +1,2 @@
+50 1 command
+ln -L model.sif model.part 2>/dev/null || cp model.sif model.part

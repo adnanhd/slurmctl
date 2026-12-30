@@ -1,0 +1,2 @@
+110 1 command
+cp -- ~/a/b.txt ../c/ /d host:/srv/e/f two\ words/g --to=/h/i,/j/k '/in/quotes' /srv/{l,m/n} / && /usr/bin/ls o//

@@ -1,0 +1,4 @@
+30 1 command
+sbatch --wrap='set -e
+python a.py
+python b.py --seed 1' -p gpu -J train && echo sent

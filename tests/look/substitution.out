@@ -1,0 +1,1 @@
+  [1mtar[0m [34m-cf[0m [36m"$(date +%F | tr -d '"-').tar"[0m $(ls | head -1 && echo ")") `ls | tail -1` [36m"$(printf 'a\tb|')"[0m ${x:-a|b} [1;33m&&[0m [1mls[0m

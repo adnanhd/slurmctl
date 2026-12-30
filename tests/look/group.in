@@ -1,0 +1,2 @@
+100 1 command
+{ sinfo -h; echo sacct; sacct -n || echo sacct failed; } | sort -V && { ls; } > list

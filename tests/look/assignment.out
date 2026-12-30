@@ -1,0 +1,2 @@
+  OFFLINE=1 CACHE=[2m/srv/a/[0mcache [1mpython[0m train.py [2m\[0m
+    [1;33m&&[0m [1menv[0m [34m-C[0m [2m/srv/[0ma zip [34m-q[0m [34m-@[0m - [1;33m>[0m b.zip

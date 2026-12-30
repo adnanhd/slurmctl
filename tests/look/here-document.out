@@ -1,0 +1,4 @@
+  [1mls[0m [2m/srv/[0ma [1;33m|[0m [1mcat[0m - <<'EOF' | sort && wc -l x
+b | a
+EOF
+echo -n c

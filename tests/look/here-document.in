@@ -1,0 +1,5 @@
+80 1 command
+ls /srv/a | cat - <<'EOF' | sort && wc -l x
+b | a
+EOF
+echo -n c

@@ -1,0 +1,2 @@
+100 1 command
+{ squeue -a -u alice -h -r -o %F_%K@@%T@@%P@@%j@@%V@@%S@@%M@@%N@@%r@@%Z || echo squeue failed; echo sacct; sacct -n -P --delimiter=@@ -X -u alice -S 2026-12-16T11:41:52 -o JobID,State,Partition,JobName,Submit,Start,Elapsed,NodeList,Reason || echo sacct failed; } | env LC_ALL=C awk -v list=jobs -v root=/home/alice/segment -f ~/.local/share/slurmctl/lib/jobs.awk | sort -V | awk -v list=jobs -v color=1 -f ~/.local/share/slurmctl/lib/table.awk

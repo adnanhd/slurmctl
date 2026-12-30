@@ -1,0 +1,5 @@
+80 1 command
+rsync -a --delete \
+    src/ host:dst/ &&
+  ssh host ls |
+  wc -l

@@ -1,0 +1,2 @@
+80 1 command
+echo $'a ` b' | cat && echo $(echo $'it\'s' | cat) $"a" | wc -c

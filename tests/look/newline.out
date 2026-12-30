@@ -1,0 +1,5 @@
+  [1msbatch[0m [34m--wrap=[0m[36m'set -e
+python a.py
+python b.py --seed 1'[0m [34m-p[0m gpu [2m\[0m
+      [34m-J[0m train [2m\[0m
+    [1;33m&&[0m [1mecho[0m sent

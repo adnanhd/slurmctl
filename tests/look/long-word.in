@@ -1,0 +1,2 @@
+40 1 command
+tierctl add --note 'a word of the line that is wider than the terminal has room for' -x 26w53 && echo wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww b

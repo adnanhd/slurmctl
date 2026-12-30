@@ -1,0 +1,4 @@
+  [1msbatch[0m [34m--parsable[0m [2m\[0m
+      [34m--comment[0m project=segment [34m-p[0m gpu [2m\[0m
+      [34m--time[0m 2:00:00 [34m--[0m train.slurm [2m\[0m
+      [34m--seed[0m 1

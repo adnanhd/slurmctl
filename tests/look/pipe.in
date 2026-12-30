@@ -1,0 +1,2 @@
+80 1 command
+printf '%s\n' sample-project-26w53-deck.pdf sample-project-26w53-deck.zip | rclone copy --timeout=300s --contimeout=60s --ignore-times --files-from-raw=- --max-delete 50 --transfers 8 --checkers 16 --drive-skip-shortcuts --drive-skip-gdocs --links . drive:Research/reports/university__vision-lab__alice-carl/sample-project/26w53

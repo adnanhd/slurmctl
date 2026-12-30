@@ -1,0 +1,2 @@
+80 1 command
+git --git-dir=/srv/versions --work-tree=/data/reports --literal-pathspecs commit -q --allow-empty -m 'sample-project/26w53: add deck, tex' -- .

@@ -1,0 +1,7 @@
+  [1;33m{[0m [1mecho[0m a[1;33m;[0m [2m\[0m
+    [1;33m{[0m [1mecho[0m bbbbbbbbbbbbbbbbbbbbbbbbb[1;33m;[0m [2m\[0m
+      [1mecho[0m cccccccccccccccc[1;33m;[0m [1;33m}[0m[1;33m;[0m [2m\[0m
+    [1;33m{[0m [1mecho[0m d[1;33m;[0m [1;33m}[0m[1;33m;[0m [1;33m}[0m [1;33m2>&1[0m [2m\[0m
+    [1;33m|[0m [1;33m{[0m [1msort[0m [34m--unique[0m [34m--reverse[0m[1;33m;[0m [2m\[0m
+        [1mecho[0m [36m'e; f'[0m[1;33m;[0m [1;33m}[0m [2m\[0m
+    [1;33m&&[0m [1mls[0m

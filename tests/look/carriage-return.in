@@ -1,0 +1,2 @@
+80 1 command
+ls 'a b' cd | sort

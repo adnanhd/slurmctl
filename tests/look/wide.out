@@ -1,0 +1,3 @@
+  [1mgit[0m [34m--git-dir=[0m[2m/srv/[0mversions [34m--work-tree=[0m[2m/data/[0mreports [2m\[0m
+      [34m--literal-pathspecs[0m commit [34m-q[0m [34m--allow-empty[0m [2m\[0m
+      [34m-m[0m [36m'sample-project/26w53: add deck, tex'[0m [34m--[0m .

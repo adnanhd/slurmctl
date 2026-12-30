@@ -1,0 +1,2 @@
+100 1 command
+sh -c 'squeue -h | wc -l && echo "a|b"' "x || y" \| 'it'\''s | "&&"' "\"$x\" && z" $'a\'|b' | cat

@@ -1,0 +1,2 @@
+120 1 command
+tar -cf "$(date +%F | tr -d '"-').tar" $(ls | head -1 && echo ")") `ls | tail -1` "$(printf 'a\tb|')" ${x:-a|b} && ls

@@ -1,0 +1,2 @@
+100 1 command
+git -C ~/src/sample-project archive --format=tar 3f2b8c1d9e0a7f6b5c4d3e2f1a0b9c8d7e6f5a4b | { sqfstar -quiet -no-progress -all-root -comp zstd /srv/slots/code/3f2b8c1.sqfs.part && cat >/dev/null; } && mv -- /srv/slots/code/3f2b8c1.sqfs.part /srv/slots/code/3f2b8c1.sqfs

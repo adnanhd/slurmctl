@@ -1,0 +1,2 @@
+80 1 command
+for f in *.tex; do if grep -q table "$f"; then latexmk -pdf "$f" || exit 1; fi; done

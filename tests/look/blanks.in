@@ -1,0 +1,2 @@
+80 1 command
+ls  -l	/srv   |  wc -l  &&  echo a#b $# # the end
