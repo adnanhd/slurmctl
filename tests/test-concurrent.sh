@@ -95,7 +95,7 @@ same "and each task's samples are there" "$(seq 0 7)" "$(cut -f2 <<<"$samples" |
 check "a job without a GPU writes no sample" test -z "$(find "$L" -name '77_*.gpu.tsv')"
 # the sampler outlives neither the command of its job nor a job without a GPU
 printf '[logs]\ngpu_seconds = "0.3"\n' >"$CONF"
-"$S" submit -- sh -c 'pgrep -P $$ -f sampler.sh | wc -l; exit 3' >/dev/null
+"$S" submit -- sh -c 'pgrep -P $$ -f "[s]ampler.sh" | wc -l; exit 3' >/dev/null
 wrap=$(eval "args=($(grep '^sbatch' "$STUB_LOG" | tail -1 | sed 's/^sbatch //'))"; for a in "${args[@]}"; do [[ $a != --wrap=* ]] || printf '%s' "${a#--wrap=}"; done)
 out=$(SLURM_JOB_GPUS=0 SLURM_JOB_ID=78 sh -c "$wrap") && rc=0 || rc=$?
 same "the job is its command, with a sampler beside it, and ends with its status" "1 3" "$out $rc"
