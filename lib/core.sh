@@ -16,6 +16,7 @@ CACHED=
 SEP=@@                 # between the fields that squeue and sacct print: any shell takes it without quotes
 ECHO= DIM= PLAIN= NOTE= LIMIT=  # the descriptor for the command lines of the programs run, empty for none, their style, a comment
 CALLED=()
+HEADED=                # set once the header of the table is printed
 
 say() { printf 'slurmctl: %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
@@ -577,10 +578,10 @@ output() {
 }
 
 show() {
-  local head color=
+  local head= color=
   ! colored 1 || color=1
-  if [ ! -t 1 ] && [ -z "$color" ]; then cat; return; fi
-  head=$(IFS=$'\t'; [ ! -t 1 ] || printf '%s' "$*")
+  if [ -t 1 ]; then head=$(IFS=$'\t'; printf '%s' "$*")
+  elif [ -z "$color" ]; then cat; return; fi
   awk -F'\t' -v head="$head" -v color="$color" -v headed="${HEADED-}" '
     function paint(s) {
       if (color != 1) return s

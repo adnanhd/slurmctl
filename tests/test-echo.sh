@@ -88,5 +88,10 @@ if command -v script >/dev/null; then
   out=$(env -u NO_COLOR TERM=xterm bash -c "$(declare -f tty); tty '$S list accounts'")
   same "auto prints a dim line on a terminal" "${dim}sacctmgr -n -P show assoc user=alice format=account,cluster$plain" "$out"
   same "NO_COLOR makes it plain" "sacctmgr -n -P show assoc user=alice format=account,cluster" "$(NO_COLOR=1 tty "$S list accounts")"
+  # and a table stands under its header, whatever HEADED the caller has exported
+  mapfile -t out < <(HEADED=1 NO_COLOR=1 tty "$S list config")
+  same "the first line of a table names its columns" "KEY VALUE ORIGIN" "$(tr -s ' ' <<<"${out[0]}")"
+  head=${out[0]%%ORIGIN*} line=${out[1]%%/*}
+  same "the columns of its lines stand below the names" "${#head}" "${#line}"
 fi
 finish
