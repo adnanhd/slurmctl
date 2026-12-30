@@ -180,7 +180,7 @@ cmd_submit() {
   [ "$SB_FORM" != script ] || cmd+=("$SB_SCRIPT" ${SB_ARGS[@]+"${SB_ARGS[@]}"})
   if [ "$DRY" = 1 ]; then shq "${cmd[@]}"; return 0; fi
   if [ ${#logs[@]} -gt 0 ] || [ -n "$gpu" ]; then mkdir -p "$day"; fi
-  line=$(wrap "${cmd[@]}") || rc=$?
+  line=$(called; wrap "${cmd[@]}") || rc=$?  # the job gets the variables of the shell that submits it
   id=${line%%$'\n'*} id=${id%%;*}
   [[ ! $id =~ ^[0-9]+$ ]] || printf '%s\n' "$id"
   return $rc

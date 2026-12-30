@@ -15,14 +15,30 @@ ARGS=()
 CACHED=
 SEP=@@                 # between the fields that squeue and sacct print: any shell takes it without quotes
 ECHO= DIM= PLAIN= NOTE= LIMIT=  # the descriptor for the command lines of the programs run, empty for none, their style, a comment
+CALLED=()
 
 say() { printf 'slurmctl: %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
 usage_error() { say "$*"; exit 2; }
 
-# wrap PROGRAM ARG...: run PROGRAM after its command line, for LIMIT seconds when it is set; PROGRAM does not get ECHO
+# called: CALLED, NAME=VALUE of each variable that the caller exported and that a program started now would not get so,
+# since slurmctl has a variable of that name
+called() {
+  local v
+  local -A given=()
+  CALLED=()
+  while IFS= read -r -d '' v; do given[$v]=1; done < <(env -0)
+  while IFS= read -r -d '' v; do
+    case $v in PWD=* | OLDPWD=* | SHLVL=* | _=*) continue ;; esac
+    if [[ $v == ?*=* && -z ${given[$v]+x} ]]; then CALLED+=("$v"); fi
+  done <"/proc/$$/environ"
+}
+
+# wrap PROGRAM ARG...: run PROGRAM after its command line, with the variables of CALLED, for LIMIT seconds when it is set;
+# PROGRAM does not get ECHO
 wrap() {
   echo_line "$NOTE" "$@"
+  set -- ${CALLED[@]+env "${CALLED[@]}"} "$@"
   if [ -n "$ECHO" ]; then ${LIMIT:+timeout "$LIMIT"} "$@" {ECHO}>&-; else ${LIMIT:+timeout "$LIMIT"} "$@"; fi
 }
 
