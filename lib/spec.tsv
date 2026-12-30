@@ -35,6 +35,7 @@ cmd	list config		Value of each key in force, and the file that sets it
 opt	--color[=WHEN]		Colour the output: always, auto or never
 opt	-C	DIR	Run as if started in DIR
 opt	-n --dry-run		Print what would change, and change nothing
+opt	-v --verbose		Print the lines that run, on standard error
 opt	-h --help		Print this help, or that of the command before it
 opt	-V --version		Print the version and the git commit
 opt	--all		Jobs of every project, not only the current one

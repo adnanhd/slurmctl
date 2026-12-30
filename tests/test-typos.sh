@@ -66,7 +66,7 @@ run "$S" list config
 check "a list that does not exist is a usage error" test "$RC" = 2
 check "naming the closest list" has "$ERR" "no list qoss; did you mean qos?"
 for bad in 'echo = "alwys"|not always, auto or never: alwys; did you mean always?' 'color = "nevr"|did you mean never?' \
-  'echo_programs = "sbatch sqeue"|slurmctl runs no sqeue; did you mean squeue?' 'colors = "comand=2"|not command=SGR, such as command=2: comand=2'; do
+  'echo_programs = "squeue"|echo_programs: no such setting' 'echo_lines = 10|echo_lines: no such setting' 'echo = "on"|not always, auto or never: on' 'echo_colors.program = "bold"|not a colour such as 1: bold' 'echo_colors.headng = "1"|no such setting; did you mean echo_colors.heading?'; do
   printf '%s\n' "${bad%%|*}" >"$conf"
   run "$S" list config
   same "the setting ${bad%%|*} is a usage error that says what it takes" "2 yes" "$RC $(has "$ERR" "${bad#*|}" && echo yes || echo "$ERR")"

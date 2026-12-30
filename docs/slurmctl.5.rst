@@ -27,21 +27,56 @@ These keys stand at the top of a file.
      - Default
      - Effect
    * - ``echo``
-     - auto
+     - never
      - Command lines: always, never, or auto for terminals
-   * - ``echo_programs``
-     - 10 programs
-     - Programs whose command lines are printed
    * - ``color``
      - auto
      - Colors: always, never, or auto for terminals
-   * - ``colors``
-     - command=2
-     - Style of the command lines
 
-echo_programs holds sbatch, squeue, sacct, scontrol, scancel, sinfo, sstat, srun, sacctmgr and lfs.
+A step that makes a folder, or sends, changes or cancels a job is one line of shell, and so is each call of ``list``,
+``watch`` and ``cat``: the whole pipeline that makes the records or the table. echo says when these lines stand on standard
+error, and ``-v`` prints them whatever it says. What the other commands ask Slurm has no line, and neither has the cache.
 
-colors holds the numbers of terminal colors with semicolons between them; 2 is dim.
+The printed text is the one that runs, and pasted into sh, bash or fish it does the same. A heading above it names the
+step. A line that is wider than the terminal is broken before ``&&`` and ``||`` first, then before ``|`` and last between
+words, and each row but the last one ends with a ``\``. ``cd`` stands before a step that runs in another folder. ``***``
+stands for a password.
+
+A line has the variables of the calling shell, and so has the job. A list has one more, ``SLURMCTL_KEEP``, the file in the
+cache that takes a copy of its records.
+
+[echo_colors]
+-------------
+
+The colors of the printed command lines, as numbers of terminal colors with semicolons between them.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Default
+     - Effect
+   * - ``heading``
+     - 1;32
+     - Heading of a step
+   * - ``remove``
+     - 1;31
+     - Heading of a step that cancels jobs
+   * - ``program``
+     - 1
+     - Program of a command
+   * - ``option``
+     - 34
+     - Options of a command
+   * - ``operator``
+     - 1;33
+     - Pipes, ``&&`` and the other operators
+   * - ``string``
+     - 36
+     - Texts in quotes
+   * - ``dim``
+     - 2
+     - Folder of a path, end of a long hash
 
 [jobs]
 ------

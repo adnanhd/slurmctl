@@ -2,15 +2,22 @@
 # ~/.local/share/slurmctl/config.toml (settings of this host); `slurmctl list config` prints each value with its
 # origin. An empty value turns its feature off.
 
-# Whether the command line of each program that slurmctl runs stands on standard error before it: always, never, or auto,
-# which asks for a terminal there.
-echo = "auto"
-# The programs whose command lines are printed.
-echo_programs = "sbatch squeue sacct scontrol scancel sinfo sstat srun sacctmgr lfs"
+# When the command lines that slurmctl runs stand on standard error, as with -v: never, always, or auto for a terminal there.
+echo = "never"
 # Whether the output is coloured: always, never or auto; --color comes before it.
 color = "auto"
-# The style of the command lines as an SGR code, 2 for dim.
-colors = "command=2"
+
+[echo_colors]
+# The colours of the printed command lines as SGR codes, such as 1;32 for bold green: of the heading of a step, of the heading of
+# one that cancels jobs, of the program of a command, of its options, of |, && and the other operators, of texts in quotes, and of
+# the folder of a path, the end of a long hash and the \ at the end of a row. An empty one leaves its text plain.
+heading = "1;32"
+remove = "1;31"
+program = "1"
+option = "34"
+operator = "1;33"
+string = "36"
+dim = "2"
 
 [jobs]
 # How far back the lists of jobs, tasks, usage and logs look without --since or ids, as date(1) reads it.

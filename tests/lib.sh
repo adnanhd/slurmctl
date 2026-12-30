@@ -48,15 +48,16 @@ fake_sacct() {
 #!/usr/bin/env bash
 if [ "$*" = --helpformat ]; then cat "$STUBS/sacct.helpformat" 2>/dev/null; exit 0; fi
 { printf 'sacct'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
-fields= jobs= delim='|' alloc=
+fields= jobs= delim='|' alloc= state=
 while [ $# -gt 0 ]; do
-  case $1 in -o) fields=$2; shift ;; -j) jobs=$2; shift ;; --delimiter=*) delim=${1#*=} ;; -X) alloc=1 ;; esac
+  case $1 in -o) fields=$2; shift ;; -j) jobs=$2; shift ;; -s) state=$2; shift ;; --delimiter=*) delim=${1#*=} ;; -X) alloc=1 ;; esac
   shift
 done
 [ -f "$STUBS/sacct.db" ] || exit 0
-FIELDS=$fields JOBS=$jobs DELIM=$delim ALLOC=$alloc awk -F'\t' '
+FIELDS=$fields JOBS=$jobs DELIM=$delim ALLOC=$alloc STATE=$state awk -F'\t' '
   NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; nc = NF; nj = split(ENVIRON["JOBS"], want, ","); next }
   { id = $col["JobID"]; if (ENVIRON["ALLOC"] != "" && id ~ /\./) next
+    if (ENVIRON["STATE"] != "" && $col["State"] != ENVIRON["STATE"]) next
     if (nj) {
       j = id; sub(/[_.].*/, "", j); r = ("JobIDRaw" in col) ? $col["JobIDRaw"] : j; sub(/[_.].*/, "", r); ok = 0
       for (i = 1; i <= nj; i++) if (j ~ /^[0-9]+$/ && want[i] ~ /^[0-9]+$/ && (j + 0 == want[i] + 0 || r + 0 == want[i] + 0)) ok = 1
@@ -80,12 +81,14 @@ fake_squeue() {
 #!/usr/bin/env bash
 { printf 'squeue'; printf ' %q' "$@"; echo; } >>"$STUB_LOG"
 fmt= long=
-while [ $# -gt 0 ]; do case $1 in -o) fmt=$2; shift ;; -O) long=$2; shift ;; esac; shift; done
-[ ! -f "$STUBS/squeue.db" ] || FMT=$fmt LONG=$long awk -F'\t' '
+state=
+while [ $# -gt 0 ]; do case $1 in -o) fmt=$2; shift ;; -O) long=$2; shift ;; -t) state=$2; shift ;; esac; shift; done
+[ ! -f "$STUBS/squeue.db" ] || FMT=$fmt LONG=$long STATE=$state awk -F'\t' '
   function val(name) { return (name in col && $col[name] != "") ? $col[name] : name == "ArrayTaskID" ? "N/A" : name ~ /^(Comment|STDERR)$/ ? "(null)" : "" }
   BEGIN { n = split("F:ArrayJobID K:ArrayTaskID T:State P:Partition j:Name V:SubmitTime S:StartTime M:TimeUsed N:NodeList r:Reason Z:WorkDir o:Command k:Comment i:JobArrayID A:JobID C:CPUs q:QOS l:TimeLimit", m, " ")
           for (i = 1; i <= n; i++) { split(m[i], kv, ":"); letter[kv[1]] = kv[2] } }
   NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+  ENVIRON["STATE"] != "" && $col["State"] != ENVIRON["STATE"] { next }
   { out = ""
     if (ENVIRON["LONG"] != "") {
       n = split(ENVIRON["LONG"], f, ",")

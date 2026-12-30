@@ -1,5 +1,5 @@
 '\" t
-.TH "SLURMCTL" "5" "2026\-12\-26" "slurmctl v0.2.2\-70\-g672c7b9\-dirty" "File Formats"
+.TH "SLURMCTL" "5" "2026\-12\-26" "slurmctl v0.2.2\-75\-gd610ba8\-dirty" "File Formats"
 .ds AD l
 .nr HY 0
 .nh
@@ -24,7 +24,7 @@ These keys stand at the top of a file.
 .PP
 .TS
 tab(@);
-lw(13.0n) lw(9.0n) lw(45.0n).
+lw(5.0n) lw(7.0n) lw(51.0n).
 T{
 Key
 T}@T{
@@ -36,16 +36,9 @@ _
 T{
 \f[CR]echo\f[R]
 T}@T{
-auto
+never
 T}@T{
 Command lines: always, never, or auto for terminals
-T}
-T{
-\f[CR]echo_programs\f[R]
-T}@T{
-10 programs
-T}@T{
-Programs whose command lines are printed
 T}
 T{
 \f[CR]color\f[R]
@@ -54,20 +47,94 @@ auto
 T}@T{
 Colors: always, never, or auto for terminals
 T}
-T{
-\f[CR]colors\f[R]
-T}@T{
-command=2
-T}@T{
-Style of the command lines
-T}
 .TE
 .PP
-echo_programs holds sbatch, squeue, sacct, scontrol, scancel, sinfo,
-sstat, srun, sacctmgr and lfs.
+A step that makes a folder, or sends, changes or cancels a job is one
+line of shell, and so is each call of \f[CR]list\f[R], \f[CR]watch\f[R]
+and \f[CR]cat\f[R]: the whole pipeline that makes the records or the
+table.
+echo says when these lines stand on standard error, and \f[CR]\-v\f[R]
+prints them whatever it says.
+What the other commands ask Slurm has no line, and neither has the
+cache.
 .PP
-colors holds the numbers of terminal colors with semicolons between
-them; 2 is dim.
+The printed text is the one that runs, and pasted into sh, bash or fish
+it does the same.
+A heading above it names the step.
+A line that is wider than the terminal is broken before \f[CR]&&\f[R]
+and \f[CR]||\f[R] first, then before \f[CR]|\f[R] and last between
+words, and each row but the last one ends with a \f[CR]\(rs\f[R].
+\f[CR]cd\f[R] stands before a step that runs in another folder.
+\f[CR]***\f[R] stands for a password.
+.PP
+A line has the variables of the calling shell, and so has the job.
+A list has one more, \f[CR]SLURMCTL_KEEP\f[R], the file in the cache
+that takes a copy of its records.
+.SS [echo_colors]
+The colors of the printed command lines, as numbers of terminal colors
+with semicolons between them.
+.PP
+.TS
+tab(@);
+lw(8.0n) lw(7.0n) lw(36.0n).
+T{
+Key
+T}@T{
+Default
+T}@T{
+Effect
+T}
+_
+T{
+\f[CR]heading\f[R]
+T}@T{
+1;32
+T}@T{
+Heading of a step
+T}
+T{
+\f[CR]remove\f[R]
+T}@T{
+1;31
+T}@T{
+Heading of a step that cancels jobs
+T}
+T{
+\f[CR]program\f[R]
+T}@T{
+1
+T}@T{
+Program of a command
+T}
+T{
+\f[CR]option\f[R]
+T}@T{
+34
+T}@T{
+Options of a command
+T}
+T{
+\f[CR]operator\f[R]
+T}@T{
+1;33
+T}@T{
+Pipes, \f[CR]&&\f[R] and the other operators
+T}
+T{
+\f[CR]string\f[R]
+T}@T{
+36
+T}@T{
+Texts in quotes
+T}
+T{
+\f[CR]dim\f[R]
+T}@T{
+2
+T}@T{
+Folder of a path, end of a long hash
+T}
+.TE
 .SS [jobs]
 The jobs that lists and resubmit take.
 .PP

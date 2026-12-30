@@ -24,10 +24,10 @@ fish_offer() {
 verbs=$(awk -F'\t' '$1 == "cmd" { split($2, c, " "); print c[1] }' "$ROOT/lib/spec.tsv" | sort -u | tr '\n' ' ')
 same "bash: the verbs of the spec" "$verbs" "$(bash_offer 'slurmctl ')"
 same "bash: the kinds of list" "$(awk -F'\t' '$1 == "cmd" && $2 ~ /^list / { split($2, c, " "); print c[2] }' "$ROOT/lib/spec.tsv" | sort | tr '\n' ' ')" "$(bash_offer 'slurmctl list ')"
-same "bash: the options of list jobs" "--all --since --state " "$(bash_offer 'slurmctl list jobs --')"
-same "bash: the options of list nodes" "--partition --state " "$(bash_offer 'slurmctl list nodes --')"
+same "bash: the options of list jobs" "--all --since --state --verbose " "$(bash_offer 'slurmctl list jobs --')"
+same "bash: the options of list nodes" "--partition --state --verbose " "$(bash_offer 'slurmctl list nodes --')"
 same "bash: the state groups after --state" "active " "$(bash_offer 'slurmctl list jobs --state act')"
-same "bash: global options before the verb" "--color=always --color=auto --color=never --dry-run --help --version -C -V -h -n " "$(bash_offer 'slurmctl -')"
+same "bash: global options before the verb" "--color=always --color=auto --color=never --dry-run --help --verbose --version -C -V -h -n -v " "$(bash_offer 'slurmctl -')"
 check "bash: no Slurm command for verbs, kinds and options" test ! -s "$STUB_LOG"
 same "bash: no job ids before a list jobs" " " "$(bash_offer 'slurmctl cancel ')"
 today=$(date +%Y-%m-%d)
@@ -45,7 +45,7 @@ check "bash: a completion answers within a second" test $(($(date +%s%N) - start
 check "bash: a completion reads the cache and calls no Slurm command" test ! -s "$STUB_LOG"
 if command -v fish >/dev/null; then
   same "fish: the verbs of the spec" "$verbs" "$(fish_offer 'slurmctl ')"
-  same "fish: the options of list jobs" "--all --since --state " "$(fish_offer 'slurmctl list jobs --')"
+  same "fish: the options of list jobs" "--all --since --state --verbose " "$(fish_offer 'slurmctl list jobs --')"
   same "fish: cancel offers the ids of the last list jobs" "1001 1002 " "$(fish_offer 'slurmctl cancel ')"
   same "fish: update offers the values of a key" "Partition=cpu Partition=gpu " "$(fish_offer 'slurmctl update 1001 Partition=')"
 else

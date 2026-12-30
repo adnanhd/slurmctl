@@ -34,13 +34,20 @@ for o in $spec_opts; do
   check "synopsis option $o has an opt line" grep -qP "^opt\t([^\t]* )?$o( |\t)" "$ROOT/lib/spec.tsv"
 done
 for o in $(awk -F'\t' '$1 == "opt" { split($2, s, " "); print s[1] }' "$ROOT/lib/spec.tsv"); do
-  case $o in --color* | -h | -V | -C | -n) continue ;; esac
+  case $o in --color* | -h | -V | -C | -n | -v) continue ;; esac
   check "opt $o is in a synopsis" grep -qP "^cmd\t.*\[$o( |\])" "$ROOT/lib/spec.tsv"
 done
 
 conf=$("$S" list config)
 for k in $(SLURMCTL_HOME=$ROOT bash -c '. "$SLURMCTL_HOME/lib/core.sh"; toml_read "$SLURMCTL_HOME/lib/defaults.toml"' | cut -f1); do
   check "list config prints $k" grep -q "^$k	" <<<"$conf"
+done
+# the line of a list names a setting only where it is not the shipped one, which the program of the list has too
+for k in jobs:active jobs:failed nodes:free usage:cpu_low usage:mem_low usage:gpu_low usage:spike usage:min_elapsed allocation:tres; do
+  key=${k/:/.} name=${k#*:}
+  [ "$name" != free ] || key=nodes.free_states
+  same "lib/${k%:*}.awk has the default of $key" "$(cut -f2 <<<"$(grep "^$key	" <<<"$conf")")" \
+    "$(sed -n "s/.*[ ;]$name = given($name, \([^)]*\)).*/\1/p; s/^ *if ($name == \"\") $name = \"\(.*\)\"\$/\1/p" "$ROOT/lib/${k%:*}.awk")"
 done
 mkdir -p "$XDG_CONFIG_HOME/slurmctl"
 printf '[usage]\ncpu_low = 0.9\n' >"$XDG_CONFIG_HOME/slurmctl/config.toml"

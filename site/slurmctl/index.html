@@ -185,6 +185,10 @@ each host</p>
 <dd>
 <p>Print what would change, and change nothing</p>
 </dd>
+<dt><code>-v, --verbose</code></dt>
+<dd>
+<p>Print the lines that run, on standard error</p>
+</dd>
 <dt><code>-h, --help</code></dt>
 <dd>
 <p>Print this help, or that of the command before it</p>
@@ -1025,30 +1029,81 @@ and its file.</p>
 <tbody>
 <tr>
 <td><code>echo</code></td>
-<td>auto</td>
+<td>never</td>
 <td>Command lines: always, never, or auto for terminals</td>
-</tr>
-<tr>
-<td><code>echo_programs</code></td>
-<td>10 programs</td>
-<td>Programs whose command lines are printed</td>
 </tr>
 <tr>
 <td><code>color</code></td>
 <td>auto</td>
 <td>Colors: always, never, or auto for terminals</td>
 </tr>
+</tbody>
+</table>
+<p>A step that makes a folder, or sends, changes or cancels a job is one
+line of shell, and so is each call of <code>list</code>,
+<code>watch</code> and <code>cat</code>: the whole pipeline that makes
+the records or the table. echo says when these lines stand on standard
+error, and <code>-v</code> prints them whatever it says. What the other
+commands ask Slurm has no line, and neither has the cache.</p>
+<p>The printed text is the one that runs, and pasted into sh, bash or
+fish it does the same. A heading above it names the step. A line that is
+wider than the terminal is broken before <code>&amp;&amp;</code> and
+<code>||</code> first, then before <code>|</code> and last between
+words, and each row but the last one ends with a <code>\</code>.
+<code>cd</code> stands before a step that runs in another folder.
+<code>***</code> stands for a password.</p>
+<p>A line has the variables of the calling shell, and so has the job. A
+list has one more, <code>SLURMCTL_KEEP</code>, the file in the cache
+that takes a copy of its records.</p>
+<h4 id="echo_colors">[echo_colors]</h4>
+<p>The colors of the printed command lines, as numbers of terminal
+colors with semicolons between them.</p>
+<table>
+<thead>
 <tr>
-<td><code>colors</code></td>
-<td>command=2</td>
-<td>Style of the command lines</td>
+<th>Key</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>heading</code></td>
+<td>1;32</td>
+<td>Heading of a step</td>
+</tr>
+<tr>
+<td><code>remove</code></td>
+<td>1;31</td>
+<td>Heading of a step that cancels jobs</td>
+</tr>
+<tr>
+<td><code>program</code></td>
+<td>1</td>
+<td>Program of a command</td>
+</tr>
+<tr>
+<td><code>option</code></td>
+<td>34</td>
+<td>Options of a command</td>
+</tr>
+<tr>
+<td><code>operator</code></td>
+<td>1;33</td>
+<td>Pipes, <code>&amp;&amp;</code> and the other operators</td>
+</tr>
+<tr>
+<td><code>string</code></td>
+<td>36</td>
+<td>Texts in quotes</td>
+</tr>
+<tr>
+<td><code>dim</code></td>
+<td>2</td>
+<td>Folder of a path, end of a long hash</td>
 </tr>
 </tbody>
 </table>
-<p>echo_programs holds sbatch, squeue, sacct, scontrol, scancel, sinfo,
-sstat, srun, sacctmgr and lfs.</p>
-<p>colors holds the numbers of terminal colors with semicolons between
-them; 2 is dim.</p>
 <h4 id="jobs">[jobs]</h4>
 <p>The jobs that lists and resubmit take.</p>
 <table>
@@ -1351,6 +1406,6 @@ gpu_seconds = 10</code></pre>
 <p><strong>slurmctl</strong>(1), <strong>sdmr-glossary</strong>(7)</p>
 </main>
 <footer><span>slurmctl
-v0.2.2-70-g672c7b9-dirty</span><span>2026-12-26</span><span>SLURMCTL(1)</span></footer>
+v0.2.2-75-gd610ba8-dirty</span><span>2026-12-26</span><span>SLURMCTL(1)</span></footer>
 </body>
 </html>

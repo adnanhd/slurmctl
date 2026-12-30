@@ -83,11 +83,12 @@ printf '%s\t%s\t%s\t\t%s\n' 300_1 FAILED "$work" "sbatch --array=0-1 --wrap=exec
   301_1 FAILED "$work" 'sbatch --array=0-1 --wrap=exec run.slurm $(touch${IFS}pwned) `touch pwned2`' \
   302 FAILED "$work" 'sbatch run.slurm $(touch${IFS}pwned3) `touch pwned4`' >>"$STUBS/sacct.db"
 want=$(cat <<'END'
---array=1 --job-name=run.slurm '--wrap=exec run.slurm '\''a b'\'' '\''it'\''\'\'''\''s'\'' '\''$HOME'\'' '\''x\y'\'' '\''l
-m'\'''
+--array=1 --job-name=run.slurm --wrap=exec run.slurm 'a b' 'it'\''s' '$HOME' 'x\y' 'l
+m'
 END
 )
-check "resubmit reads the words of a submit line holding quotes, spaces, \$, a backslash and a newline" has "$("$S" resubmit -n 300_1 2>&1)" "$want"
+eval "w=($("$S" resubmit -n 300_1 2>/dev/null))"
+check "resubmit reads the words of a submit line holding quotes, spaces, \$, a backslash and a newline" has "${w[*]}" "$want"
 check "resubmit sends job text that is no quoted words as it is" \
   has "$("$S" resubmit -n 301_1 2>&1)" "'--wrap=exec run.slurm \$(touch\${IFS}pwned) \`touch pwned2\`'"
 check "and the words after a script as words" has "$("$S" resubmit -n 302 2>&1)" "run.slurm '\$(touch\${IFS}pwned3)' '\`touch' 'pwned4\`'"

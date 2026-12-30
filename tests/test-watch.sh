@@ -55,8 +55,8 @@ SLURMCTL_CONFIG_DIR=$SANDBOX/always
 mkdir -p "$SLURMCTL_CONFIG_DIR" && printf 'echo = "always"\n[watch]\nseconds = 0.01\n' >"$SLURMCTL_CONFIG_DIR/config.toml"
 export SLURMCTL_CONFIG_DIR
 watched 100_0 >/dev/null
-same "the commands of a look are printed once, with the time between two looks" "2 every 0.01 s" \
-  "$(grep -c '^s.*#' "$SANDBOX/err") $(sed -n 's/^squeue .* # //p' "$SANDBOX/err")"
+same "the line of a look is printed once, and then the time between two looks" "# watch job 100_0|{ squeue|# look again every 0.01 s" \
+  "$(sed -n 's/^  \({ squeue\) .*/\1/p; /^#/p' "$SANDBOX/err" | paste -sd'|')"
 unset SLURMCTL_CONFIG_DIR
 
 look 4 "" "100_0:101:COMPLETED 100_1:100:TIMEOUT"

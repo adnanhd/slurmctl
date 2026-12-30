@@ -1,6 +1,6 @@
 PREFIX ?= $(HOME)/.local
 SHARE = $(PREFIX)/share/slurmctl
-LIB = $(wildcard lib/*.sh) lib/spec.tsv lib/defaults.toml
+LIB = $(wildcard lib/*.sh lib/*.awk) lib/spec.tsv lib/defaults.toml
 # The recipes read these paths from the environment, so a path is never part of a command's text. DESTDIR is a stage that
 # stands before each path written, but not in the link of bin.
 export DESTDIR PREFIX SHARE

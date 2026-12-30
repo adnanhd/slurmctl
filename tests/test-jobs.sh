@@ -252,7 +252,7 @@ check "25 random commands come back from their submit line: resubmit sends what 
 
 # provenance: what submit puts in the comment comes back from list jobs, out of the comment field where accounting
 # keeps it, and out of the submit line where it does not
-item() { C=$1 K=$2 awk "$AWK_COMMENT"'BEGIN { printf "%s", cget(ENVIRON["C"], ENVIRON["K"]) }'; }
+item() { C=$1 K=$2 common 'BEGIN { printf "%s", cget(ENVIRON["C"], ENVIRON["K"]) }'; }
 rand() { head -c 24 /dev/urandom | LC_ALL=C tr -dc 'a-zA-Z0-9 \t%=:/\047"$\\&;|*?~' | sed 's/%/%z/g'; }
 bad=0
 for i in $(seq 1 20); do

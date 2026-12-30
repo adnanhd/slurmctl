@@ -1,7 +1,8 @@
 # core.sh: settings, records, the command table, option parsing, help, completion and output of slurmctl.
 
-SPEC=$SLURMCTL_HOME/lib/spec.tsv
-DEFAULTS=$SLURMCTL_HOME/lib/defaults.toml
+LIB=$SLURMCTL_HOME/lib
+SPEC=$LIB/spec.tsv
+DEFAULTS=$LIB/defaults.toml
 CONFIG_DIR=${SLURMCTL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/slurmctl}
 DATA_DIR=${SLURMCTL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/slurmctl}
 STATE_DIR=${SLURMCTL_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/slurmctl}
@@ -13,62 +14,12 @@ DRY=0
 declare -A CONF=() ORIGIN=() DEF=() OPT=()
 ARGS=()
 CACHED=
-SEP=@@                 # between the fields that squeue and sacct print: any shell takes it without quotes
-ECHO= DIM= PLAIN= NOTE= LIMIT=  # the descriptor for the command lines of the programs run, empty for none, their style, a comment
-CALLED=()
-HEADED=                # set once the header of the table is printed
+HEADED=  # set where the header of a table stands already
+SEP=@@   # between the fields that squeue and sacct print: any shell takes it without quotes
 
 say() { printf 'slurmctl: %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
 usage_error() { say "$*"; exit 2; }
-
-# called: CALLED, NAME=VALUE of each variable that the caller exported and that a program started now would not get so,
-# since slurmctl has a variable of that name
-called() {
-  local v
-  local -A given=()
-  CALLED=()
-  while IFS= read -r -d '' v; do given[$v]=1; done < <(env -0)
-  while IFS= read -r -d '' v; do
-    case $v in PWD=* | OLDPWD=* | SHLVL=* | _=*) continue ;; esac
-    if [[ $v == ?*=* && -z ${given[$v]+x} ]]; then CALLED+=("$v"); fi
-  done <"/proc/$$/environ"
-}
-
-# wrap PROGRAM ARG...: run PROGRAM after its command line, with the variables of CALLED, for LIMIT seconds when it is set;
-# PROGRAM does not get ECHO
-wrap() {
-  echo_line "$NOTE" "$@"
-  set -- ${CALLED[@]+env "${CALLED[@]}"} "$@"
-  if [ -n "$ECHO" ]; then ${LIMIT:+timeout "$LIMIT"} "$@" {ECHO}>&-; else ${LIMIT:+timeout "$LIMIT"} "$@"; fi
-}
-
-# echo_line NOTE PROGRAM ARG...: the command line of one of echo_programs on ECHO, as a shell takes it, NOTE its comment
-echo_line() {
-  local w line=
-  [ -n "$ECHO" ] && [[ " ${CONF[echo_programs]//,/ } " == *" $2 "* ]] || return 0
-  for w in "${@:2}"; do
-    if [[ $w == *[[:cntrl:]]* ]]; then printf -v w %q "$w"; else w=$(shq "$w"); fi
-    line+=${line:+ }$w
-  done
-  printf '%s\n' "$DIM$line${1:+ # $1}$PLAIN" >&"$ECHO"
-}
-
-# colored FD: whether the descriptor FD is coloured; auto asks for a terminal, no NO_COLOR and a TERM but dumb
-colored() {
-  case ${CONF[color]} in
-    always) ;;
-    never | "") return 1 ;;
-    *) [ -t "$1" ] && [ -z "${NO_COLOR-}" ] && [ "${TERM-dumb}" != dumb ] ;;
-  esac
-}
-
-# open_echo: ECHO, DIM and PLAIN as the settings echo, color and colors say
-open_echo() {
-  [ "${CONF[echo]}" = always ] || { [ "${CONF[echo]}" = auto ] && [ -t 2 ]; } || return 0
-  exec {ECHO}>&2
-  if colored 2 && [[ :${CONF[colors]}: =~ :command=([0-9;]+): ]]; then DIM=$'\e['${BASH_REMATCH[1]}m PLAIN=$'\e[0m'; fi
-}
 
 # toml_read FILE: section.key TAB value for each key of the TOML subset the settings use
 toml_read() {
@@ -102,8 +53,8 @@ load_config() {
 }
 
 # check_setting KEY: exit 2 unless a setting of the user is one of the defaults, a number where the default is one, a
-# value that echo, color, echo_programs or colors takes, or a key of submit.values (an option of the batch command, once
-# submit has cached them) or of update.values (a key of update.keys) whose value is a list kind
+# value that echo, color or a key of echo_colors takes, or a key of submit.values (an option of the batch command, once submit has
+# cached them) or of update.values (a key of update.keys) whose value is a list kind
 check_setting() {
   local k=$1 v=${CONF[$1]} at="${ORIGIN[$1]}: $1" opt
   case $k in
@@ -119,12 +70,9 @@ check_setting() {
     echo | color)
       [ -z "$v" ] || printf '%s\n' always auto never | grep -xF -- "$v" >/dev/null ||
         usage_error "$at: not always, auto or never: $v$(printf '%s\n' always auto never | nearest "$v")" ;;
-    echo_programs)
-      for opt in ${v//,/ }; do
-        [[ " ${DEF[$k]} " == *" $opt "* ]] || usage_error "$at: slurmctl runs no $opt$(tr ' ' '\n' <<<"${DEF[$k]}" | nearest "$opt")"
-      done ;;
-    colors)
-      [[ $v =~ ^(command=[0-9]+(;[0-9]+)*)?$ ]] || usage_error "$at: not command=SGR, such as ${DEF[$k]}: $v" ;;
+    echo_colors.*)
+      [ -n "${DEF[$k]+set}" ] || usage_error "$at: no such setting$(printf '%s\n' "${!DEF[@]}" | nearest "$k")"
+      [[ $v =~ ^([0-9]+(;[0-9]+)*)?$ ]] || usage_error "$at: not a colour such as ${DEF[$k]}: $v" ;;
     *)
       [ -n "${DEF[$k]+set}" ] || usage_error "$at: no such setting$(printf '%s\n' "${!DEF[@]}" | nearest "$k")"
       [[ ! ${DEF[$k]} =~ ^[0-9.]+$ ]] || [[ $v =~ ^([0-9]+(\.[0-9]*)?)?$ ]] || usage_error "$at: not a number: $v" ;;
@@ -133,26 +81,16 @@ check_setting() {
 
 list_kinds() { awk -F'\t' '$1 == "cmd" && $2 ~ /^list / { print substr($2, 6) }' "$SPEC"; }
 
+# common PROGRAM ARG...: awk with the functions of common.awk and PROGRAM
+common() {
+  local program=$1
+  shift
+  LC_ALL=C awk -f "$LIB/common.awk" -f /dev/fd/3 "$@" 3<<<"$program"
+}
+
 # closest WORD: the line on stdin nearest to WORD in edit distance, case aside
 closest() {
-  WORD=$1 awk '
-    BEGIN { w = ENVIRON["WORD"] }
-    function lev(a, b,   la, lb, i, j, d, x, y) {
-      a = tolower(a); b = tolower(b); la = length(a); lb = length(b)
-      for (j = 0; j <= lb; j++) d[0, j] = j
-      for (i = 1; i <= la; i++) {
-        d[i, 0] = i
-        for (j = 1; j <= lb; j++) {
-          x = d[i - 1, j - 1] + (substr(a, i, 1) != substr(b, j, 1))
-          y = d[i - 1, j] + 1; if (y < x) x = y
-          y = d[i, j - 1] + 1; if (y < x) x = y
-          d[i, j] = x
-        }
-      }
-      return d[la, lb]
-    }
-    NF { s = lev(w, $0); if (best == "" || s < bs) { best = $0; bs = s } }
-    END { if (best != "") print best }'
+  WORD=$1 common 'NF { s = lev(ENVIRON["WORD"], $0); if (best == "" || s < least) { best = $0; least = s } } END { if (best != "") print best }'
 }
 
 # nearest WORD: "; did you mean X?" for X the line on stdin closest to WORD, nothing without lines
@@ -167,7 +105,7 @@ known() {
   grep -qxF -- "$2" <<<"$ids" && return 0
   if [ -z "${REFRESHED[$1]-}" ]; then
     REFRESHED[$1]=1
-    (CACHED=$1; "cmd_list_$1") </dev/null >/dev/null 2>&1 || true
+    (shut_echo; CACHED=$1; "cmd_list_$1") </dev/null >/dev/null 2>&1 || true
     ids=$(cached "$1")
   fi
   [ -z "$ids" ] || grep -qxF -- "$2" <<<"$ids"
@@ -186,17 +124,6 @@ check_states() {
     S=$s awk 'BEGIN { s = tolower(ENVIRON["S"]) } tolower($0) == s { f = 1; exit } END { exit !f }' <<<"$vocab" ||
       usage_error "$1: no state $s$(nearest "$s" <<<"$vocab")"
   done
-}
-
-# missing_ids WHAT ROWS: status 1 after an error for each id of ARGS that no row of ROWS is, or is a task or the job of
-# it, naming the closest id
-missing_ids() {
-  local a rc=0
-  for a in ${ARGS[@]+"${ARGS[@]}"}; do
-    awk -F'\t' -v a="$a" -v j="${a%%_*}" '$1 "" == a "" || $1 "" == j "" || index($1, a "_") == 1 { f = 1; exit } END { exit !f }' <<<"$2" ||
-      { say "$1: no job $a$({ cut -f1 <<<"$2"; cached jobs; } | sort -u | nearest "$a")"; rc=1; }
-  done
-  return $rc
 }
 
 # check_known WHAT KIND VALUE: exit 2 unless VALUE is a record of list KIND, naming the closest one
@@ -241,42 +168,13 @@ path_of() {
   printf '%s' "$p"
 }
 
-# AWK_ESC: the awk function esc(S), S as a record field the way tierctl writes one: \\ \t \n \r, and \xNN for each
-# other control byte and each byte that is no part of a UTF-8 character; awk runs it with LC_ALL=C
-AWK_ESC='
-function esc(s,    out, i, n, c, b, m) {
-    if (!esc_ord[" "]) for (i = 1; i < 256; i++) esc_ord[sprintf("%c", i)] = i
-    n = length(s); out = ""
-    for (i = 1; i <= n; i++) {
-        c = substr(s, i, 1); b = esc_ord[c]
-        if (c == "\\") out = out "\\\\"
-        else if (c == "\t") out = out "\\t"
-        else if (c == "\n") out = out "\\n"
-        else if (c == "\r") out = out "\\r"
-        else if (b < 32 || b == 127) out = out sprintf("\\x%02x", b)
-        else if (b < 128) out = out c
-        else if ((m = esc_utf8(s, i, n))) { out = out substr(s, i, m); i += m - 1 }
-        else out = out sprintf("\\x%02x", b)
-    }
-    return out
-}
-function esc_utf8(s, i, n,    b, m, lo, hi, k, c) {
-    b = esc_ord[substr(s, i, 1)]
-    if (b >= 194 && b <= 223) m = 2; else if (b >= 224 && b <= 239) m = 3; else if (b >= 240 && b <= 244) m = 4; else return 0
-    if (i + m - 1 > n) return 0
-    lo = b == 224 ? 160 : b == 240 ? 144 : 128; hi = b == 237 ? 159 : b == 244 ? 143 : 191
-    c = esc_ord[substr(s, i + 1, 1)]; if (c < lo || c > hi) return 0
-    for (k = 2; k < m; k++) { c = esc_ord[substr(s, i + k, 1)]; if (c < 128 || c > 191) return 0 }
-    return m
-}'
-
 # tsv_plain VALUE: whether the value is a record field as it is: no backslash, control byte or byte past ASCII
 tsv_plain() { local LC_ALL=C; [[ $1 != *[[:cntrl:]\\$'\x80'-$'\xff']* ]]; }
 
-# tsv_esc VALUE: the value as a record field, escaped by AWK_ESC
+# tsv_esc VALUE: the value as a record field, escaped by esc of common.awk
 tsv_esc() {
   if tsv_plain "$1"; then printf '%s' "$1"; return; fi
-  TEXT=$1 LC_ALL=C awk "$AWK_ESC"'BEGIN { printf "%s", esc(ENVIRON["TEXT"]) }'
+  TEXT=$1 common 'BEGIN { printf "%s", esc(ENVIRON["TEXT"]) }'
 }
 
 # tsv_unesc FIELD: the field with its escapes undone; any other backslash sequence is an error
@@ -364,37 +262,6 @@ state_words() {
 # state_regex STATES: an anchored regex for the state_words of STATES
 state_regex() { local w; w=$(state_words "$1"); printf '^(%s)' "${w//,/|}"; }
 
-# AWK_COMMENT: awk functions on a job's comment, KEY=VALUE or TEXT items joined by commas, a blank, control byte, comma
-# or % that starts no %XX written %XX: pdec(S) undoes %XX; cget(C, KEY), the first KEY of C; job_comment(C, LINE), C,
-# else the --comment of the submit line; mine(C, DIR, ROOT), whether C names the project ROOT or DIR is ROOT or in it
-AWK_COMMENT='
-function pdec(s,    out, i, h) {
-    while ((i = index(s, "%")) > 0) {
-        h = tolower(substr(s, i + 1, 2))
-        if (h !~ /^[0-9a-f][0-9a-f]$/) { out = out substr(s, 1, i); s = substr(s, i + 1); continue }
-        out = out substr(s, 1, i - 1) sprintf("%c", (index("0123456789abcdef", substr(h, 1, 1)) - 1) * 16 + index("0123456789abcdef", substr(h, 2, 1)) - 1); s = substr(s, i + 3)
-    }
-    return out s
-}
-function cget(c, key,    n, i, it) {
-    n = split(c, it, ",")
-    for (i = 1; i <= n; i++) if (index(it[i], key "=") == 1) return pdec(substr(it[i], length(key) + 2))
-    return ""
-}
-function job_comment(c, line,    i) {
-    if (c != "" && c != "(null)") return c
-    line = " " line
-    if ((i = index(line, " --comment=")) > 0) line = substr(line, i + 11)
-    else if ((i = index(line, " --comment ")) > 0) { line = substr(line, i + 11); sub(/^ +/, "", line) }
-    else return ""
-    sub(/[ \t\n\037].*/, "", line)
-    return line
-}
-function mine(c, dir, root,    p) {
-    p = cget(c, "project")
-    return (p != "" && p "" == root "") || dir "" == root "" || index(dir, root "/") == 1
-}'
-
 # submit_comment GIVEN ROOT: the comment of a job of the project ROOT: its commit, branch, remote and project, each
 # unless an item of GIVEN, the comment the user gave, names it, then the items of GIVEN
 submit_comment() {
@@ -423,27 +290,15 @@ submit_comment() {
     }'
 }
 
-# fields KIND N: the records of squeue or sacct on stdin, N fields with SEP between them, as KIND and the fields apart by
-# tabs; a line that starts no record is the rest of the one before, whose last field held a newline, here a byte \037
-fields() {
-  awk -v kind="$1" -v n="$2" -v sep="$SEP" '
-    function put(s,    i, k, out) {
-      for (i = 1; i < n && (k = index(s, sep)) > 0; i++) { out = out "\t" substr(s, 1, k - 1); s = substr(s, k + length(sep)) }
-      print kind out "\t" s
-    }
-    NR > 1 && substr($0, 1, index($0, sep) - 1) !~ /^[0-9]+([_+.][^ ]*)?$/ { r = r "\037" $0; next }
-    { if (NR > 1) put(r); r = $0 }
-    END { if (NR) put(r) }'
+# accounting FIELDS OPTION...: the records of sacct with the fields of FIELDS, joined by commas, apart by tabs; a newline in the last
+# is a byte \037
+accounting() {
+  wrap sacct -n -P "--delimiter=$SEP" "${@:2}" -o "$1" </dev/null | common '
+    starts($0) { put(); r = $0; next } r != "" { r = r "\037" $0 } END { put() }
+    function put(    f, i, s) { if (r == "") return; cut(r, n, f); r = ""; s = f[1]; for (i = 2; i <= n; i++) s = s "\t" f[i]; print s }' -v n="$(tr ',' '\n' <<<"$1" | wc -l)"
 }
 
-# queue KIND FORMAT: the user's jobs in the queue, those of hidden partitions too (-a), each task by itself, with the fields
-# of FORMAT, words such as %T
-queue() { wrap squeue -a -u "$USER" -h -r -o "${2// /$SEP}" </dev/null | fields "$1" "$(wc -w <<<"$2")"; }
-
-# accounting KIND FIELDS OPTION...: the records of sacct, with the fields of FIELDS, joined by commas
-accounting() { wrap sacct -n -P "--delimiter=$SEP" "${@:3}" -o "$2" </dev/null | fields "$1" "$(tr ',' '\n' <<<"$2" | wc -l)"; }
-
-# spec_options COMMAND: SPELLING TAB NAME TAB TAKES_VALUE for each option the command's synopsis lists
+# spec_options COMMAND: SPELLING TAB NAME TAB TAKES_VALUE for each option the command's synopsis lists, and for -v
 spec_options() {
   CMD=$1 awk -F'\t' '
     BEGIN { cmd = ENVIRON["CMD"] }
@@ -461,10 +316,11 @@ spec_options() {
         split(line[w], f, "\t"); n = split(f[2], sp, " "); name = sp[n]; sub(/^-+/, "", name)
         for (i = 1; i <= n; i++) print sp[i] "\t" name "\t" (f[3] != "")
       }
+      print "-v\tverbose\t0\n--verbose\tverbose\t0"
     }' "$SPEC"
 }
 
-# parse_args COMMAND ARG...: OPT[name] for each option the command's synopsis lists, the rest in ARGS
+# parse_args COMMAND ARG...: OPT[name] for each option of spec_options, the rest in ARGS
 parse_args() {
   local cmd=$1 sp name takes
   shift
@@ -491,8 +347,8 @@ parse_args() {
     esac
     shift
   done
-  [ "${OPT[dry-run]-}" = 1 ] && DRY=1
-  return 0
+  [ "${OPT[dry-run]-}" != 1 ] || DRY=1
+  [ "${OPT[verbose]-}" != 1 ] || [ -n "$ECHO" ] || { CONF[echo]=always ORIGIN[echo]=--verbose; open_echo; }
 }
 
 # help [VERB [KIND]]: the help of the tool, or of the commands of VERB, or of the command VERB KIND
@@ -530,7 +386,7 @@ help() {
           for (c = 1; c <= cmds; c++) if (group[c] == g) { s = bare(syn[c]); entry("  " name[c] (s == "" ? "" : " " s), text[c]) }
         }
         printf "\nOptions:\n"
-        for (i = 1; i <= 5; i++) option(spell[i], meta[i], odesc[i])
+        for (i = 1; i <= 6; i++) option(spell[i], meta[i], odesc[i])
         printf "\nSee the slurmctl(1) man page for details.\n"
         exit
       }
@@ -554,7 +410,7 @@ help() {
         }
       }
       printf "\nCommon options:\n"
-      for (i = 2; i <= 4; i += 2) option(spell[i], meta[i], odesc[i])
+      for (i = 2; i <= 5; i++) if (i != 3) option(spell[i], meta[i], odesc[i])
       split(name[sel[1]], p, " ")
       printf "\nSee the slurmctl-%s(1) man page for details.\n", p[1]
     }' "$SPEC"
@@ -565,47 +421,12 @@ version() {
   else git -C "$SLURMCTL_HOME" describe --always --dirty 2>/dev/null || echo unknown; fi
 }
 
-# output HEADER...: records on stdin to stdout, on a terminal aligned under a header, once with HEADED set, and states
-# colored; a list command also keeps its records in the cache folder as KIND.tsv, which completion reads
-output() {
-  local tmp rc=0
-  if [ -n "$CACHED" ] && mkdir -p "$CACHE_DIR" 2>/dev/null && tmp=$(mktemp "$CACHE_DIR/.$CACHED.XXXXXX" 2>/dev/null); then
-    tee "$tmp" | show "$@" || rc=$?
-    mv -f "$tmp" "$CACHE_DIR/$CACHED.tsv" 2>/dev/null || rm -f "$tmp"
-    return $rc
-  fi
-  show "$@"
-}
-
+# show LIST: the records of LIST on stdin, on a terminal as a table, without its header when HEADED is set, else coloured where asked
 show() {
-  local head= color=
-  ! colored 1 || color=1
-  if [ -t 1 ]; then head=$(IFS=$'\t'; printf '%s' "$*")
-  elif [ -z "$color" ]; then cat; return; fi
-  awk -F'\t' -v head="$head" -v color="$color" -v headed="${HEADED-}" '
-    function paint(s) {
-      if (color != 1) return s
-      if (s ~ /^(COMPLETED|idle)$/) return "\033[32m" s "\033[0m"
-      if (s ~ /^(RUNNING|mixed|COMPLETING)/) return "\033[33m" s "\033[0m"
-      if (s ~ /^(PENDING|allocated|REQUEUED)/) return "\033[34m" s "\033[0m"
-      if (s ~ /^(FAILED|TIMEOUT|OUT_OF_MEMORY|NODE_FAIL|BOOT_FAIL|DEADLINE|CANCELLED|PREEMPTED|drain|down|fail)|-(low|spike)/) return "\033[31m" s "\033[0m"
-      return s
-    }
-    BEGIN { n = split(head, h, "\t"); for (i = 1; i <= n; i++) w[i] = length(h[i]) }
-    head == "" { for (i = 1; i <= NF; i++) printf "%s%s", (i > 1 ? "\t" : ""), paint($i); printf "\n"; next }
-    { rows[NR] = $0; for (i = 1; i <= NF; i++) if (length($i) > w[i]) w[i] = length($i); if (NF > n) n = NF }
-    END {
-      if (!NR || head == "") exit
-      for (i = 1; i <= n && !headed; i++) printf "%s%-*s%s", (i > 1 ? "  " : ""), (i < n ? w[i] : 0), h[i], (i < n ? "" : "\n")
-      for (r = 1; r <= NR; r++) {
-        m = split(rows[r], f, "\t")
-        for (i = 1; i <= m; i++) {
-          pad = (i < m ? w[i] - length(f[i]) : 0)
-          printf "%s%s%*s", (i > 1 ? "  " : ""), paint(f[i]), pad, ""
-        }
-        printf "\n"
-      }
-    }'
+  local -a vars=()
+  ! colored 1 || vars=(-v color=1)
+  if [ -t 1 ]; then vars+=(-v "list=$1" -v "headed=$HEADED"); elif [ ${#vars[@]} -eq 0 ]; then cat; return; fi
+  awk "${vars[@]}" -f "$LIB/table.awk"
 }
 
 # complete_words WORD...: the candidates for the last word after `slurmctl`; exit status 3 asks for file names
@@ -619,7 +440,7 @@ complete_words() {
   done
   if [ $i -ge $n ]; then
     case $cur in
-      -*) printf '%s\n' --color=always --color=auto --color=never -h --help -V --version -n --dry-run -C ;;
+      -*) printf '%s\n' --color=always --color=auto --color=never -h --help -V --version -n --dry-run -v --verbose -C ;;
       *) awk -F'\t' '$1 == "cmd" { split($2, c, " "); print c[1] }' "$SPEC" | sort -u ;;
     esac | complete_filter "$cur"
     return 0
@@ -727,7 +548,7 @@ cmd_list_config() {
     record dirs.data "$DATA_DIR" "${SLURMCTL_DATA_DIR:+SLURMCTL_DATA_DIR}"
     record dirs.state "$STATE_DIR" "${SLURMCTL_STATE_DIR:+SLURMCTL_STATE_DIR}"
     record dirs.cache "$CACHE_DIR" "$CACHE_ORIGIN"
-  } | sort | output KEY VALUE ORIGIN
+  } | sort | show config
 }
 
 # Old command names and the commands that replaced them, for the error a caller of an old name gets.
@@ -743,7 +564,7 @@ command_key() {
 }
 
 main() {
-  local verb key a color=
+  local verb key a color= verbose=
   while [ $# -gt 0 ]; do
     case $1 in
       -h | --help) help; exit 0 ;;
@@ -751,8 +572,9 @@ main() {
       --color) color=always ;;
       --color=*) color=${1#*=} ;;
       -n | --dry-run) DRY=1 ;;
+      -v | --verbose) verbose=1 ;;
       -C) [ $# -ge 2 ] || usage_error "-C needs a folder"; cd "$2" || usage_error "-C $2: no such folder"; shift ;;
-      -*) usage_error "unknown option $1$(printf '%s\n' --color -h --help -V --version -n --dry-run -C | nearest "$1")" ;;
+      -*) usage_error "unknown option $1$(printf '%s\n' --color -h --help -V --version -n --dry-run -v --verbose -C | nearest "$1")" ;;
       *) break ;;
     esac
     shift
@@ -768,7 +590,7 @@ main() {
     complete) [ "${1-}" != -- ] || shift; complete_words "$@"; exit ;;
   esac
   [ -z "$color" ] || { CONF[color]=$color ORIGIN[color]=--color; check_setting color; }
-  open_echo
+  [ -z "$verbose" ] || CONF[echo]=always ORIGIN[echo]=--verbose
   key=$(command_key "$verb" "${1-}")
   if [ -z "$key" ]; then
     a=$(VERB=$verb awk -F'\t' '$1 == "cmd" && index($2, ENVIRON["VERB"] " ") == 1 { split($2, c, " "); printf "%s%s", s, c[2]; s = ", " }' "$SPEC")
@@ -781,6 +603,7 @@ main() {
     usage_error "$verb: no such command$(awk -F'\t' '$1 == "cmd" { split($2, c, " "); print c[1] }' "$SPEC" | sort -u | nearest "$verb")"
   fi
   [ "$key" = "$verb" ] || shift
-  case $key in "list "*) CACHED=${key#list } ;; esac
+  case $key in "list "*) CACHED=${key#list } READS=1 ;; watch | cat) READS=1 ;; esac
+  open_echo
   "cmd_${key// /_}" "$@"
 }

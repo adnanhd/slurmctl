@@ -21,7 +21,7 @@ mapfile -t names < <(cat "$S" "$ROOT"/lib/*.sh | grep -v '^ *#' |
   sed -E 's/^(local|read|for|mapfile) //; s/(\[.*|\+)?=$//' | tr -s ' \t;(' '\n' | grep -E '^[A-Za-z_]' |
   grep -vxE 'HOME|PATH|(OLD)?PWD|SHLVL|USER|LC_ALL|IFS|_|in|(SLURMCTL|SDMR|XDG|SLURM)_.*' | sort -u)
 check "the names that slurmctl uses are found" test "${#names[@]}" -gt 150
-for n in DRY LIMIT CONFIG_DIR ARGS VALUE cmd line id; do
+for n in DRY ECHO CONFIG_DIR ARGS VALUE cmd line id; do
   check "$n is one of them" grep -qxF "$n" <(printf '%s\n' "${names[@]}")
 done
 mine=(); for n in "${names[@]}"; do mine+=("$n=mine"); done
@@ -38,4 +38,10 @@ env "${mine[@]}" "$S" resubmit 7 >/dev/null
 same "and one that is submitted again" "" "$(lost)"
 DRY=$'a b\n\'c\'' "$S" submit run.slurm >/dev/null
 check "a value with a blank, a newline and quotes too" grep -qxF $'DRY=a b\001\'c\'' <(tr '\n\0' '\001\n' <"$STUBS/job.env")
+echo 'export MINE=other' >"$SANDBOX/rc"
+module() { :; }
+export -f module
+MINE=mine BASH_ENV=$SANDBOX/rc "$S" submit run.slurm >/dev/null
+same "BASH_ENV changes none of them, and a function stays" "1 1 1" \
+  "$(for w in MINE=mine "BASH_ENV=$SANDBOX/rc" 'BASH_FUNC_module%%=() {  :'; do tr '\0' '\n' <"$STUBS/job.env" | grep -cxF -- "$w"; done | paste -sd' ')"
 finish

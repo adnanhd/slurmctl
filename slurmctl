@@ -2,7 +2,7 @@
 # slurmctl: submit Slurm jobs with their git commit, and list and act on jobs, nodes, accounts and logs.
 set -euo pipefail
 SLURMCTL_HOME=$(dirname "$(readlink -f "$0")")
-for lib in core jobs usage cluster logs; do
+for lib in core look lines jobs usage cluster logs; do
   # shellcheck source=/dev/null
   [ ! -f "$SLURMCTL_HOME/lib/$lib.sh" ] || . "$SLURMCTL_HOME/lib/$lib.sh"
 done
