@@ -34,7 +34,7 @@ A job with a GPU that is sent with ``--`` or as lines also writes a GPU sample e
 ``JOB.gpu.tsv``, or ``JOB_TASK.gpu.tsv``.
 
 ``--dry-run`` after ``submit`` prints the sbatch command and sends nothing, as ``-n`` before ``submit`` does. A ``-n``
-after ``submit`` belongs to sbatch.
+or a ``-v`` after ``submit`` belongs to sbatch.
 
 A value of an option named in ``submit.values``, such as a partition, must be one that Slurm lists.
 

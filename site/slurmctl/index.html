@@ -43,8 +43,13 @@ sends again and changes them.</p>
 <p>It reads squeue, sacct, scontrol and sstat and keeps no record of its
 own, so it also finds jobs sent with plain sbatch. It writes the output
 of each job to a folder of the day.</p>
-<p>On a terminal the command line of each Slurm program that it runs
-stands on standard error before it, as a shell takes it.</p>
+<p>A command prints its records and its errors, and nothing else. With
+<code>-v</code> each step that makes a folder, or sends, changes or
+cancels a job stands on standard error before it runs, and so does each
+call of a list. The printed line is the one that runs, and pasted into a
+shell it does the same, see echo in <strong>slurmctl</strong>(5).</p>
+<p><code>-n</code> prints what would change, and with <code>-v</code>
+the lines that would run too.</p>
 <p>An id is a job, or <code>JOB_TASK</code> for one task of an array.
 The number that a task has in <code>SLURM_JOB_ID</code> and
 <code>%j</code> names that task too.</p>
@@ -279,6 +284,10 @@ auto.</p>
 <dd>
 <p>Output of the jobs sent on that day</p>
 </dd>
+<dt><code>~/.local/share/slurmctl/lib/</code></dt>
+<dd>
+<p>Programs that make the records of the lists</p>
+</dd>
 <dt><code>~/.cache/slurmctl/KIND.tsv</code></dt>
 <dd>
 <p>Last answer of one list</p>
@@ -366,8 +375,9 @@ each line on standard input. With neither it does nothing.</p>
 <p>It also prints another file of a day folder that is named for the id,
 such as <code>1234.gpu.tsv</code>.</p>
 <p>With more than one file, <code>==&gt; PATH &lt;==</code> stands on
-standard error before each. A pending job has no logs. <code>-f</code>
-keeps printing as <code>tail -F</code> does.</p>
+standard error before each, or with <code>-v</code> the line that prints
+it. A pending job has no logs. <code>-f</code> keeps printing as
+<code>tail -F</code> does.</p>
 <h3 id="options-2">OPTIONS</h3>
 <dl>
 <dt><code>ID</code></dt>
@@ -842,7 +852,8 @@ writes a GPU sample every <code>logs.gpu_seconds</code> to
 <code>JOB.gpu.tsv</code>, or <code>JOB_TASK.gpu.tsv</code>.</p>
 <p><code>--dry-run</code> after <code>submit</code> prints the sbatch
 command and sends nothing, as <code>-n</code> before <code>submit</code>
-does. A <code>-n</code> after <code>submit</code> belongs to sbatch.</p>
+does. A <code>-n</code> or a <code>-v</code> after <code>submit</code>
+belongs to sbatch.</p>
 <p>A value of an option named in <code>submit.values</code>, such as a
 partition, must be one that Slurm lists.</p>
 <h3 id="options-5">OPTIONS</h3>
@@ -978,7 +989,9 @@ waited for.</p>
 </dl>
 <h3 id="output-5">OUTPUT</h3>
 <p>The record of <code>list tasks</code> for each task at the first
-look, and again at each change of its state.</p>
+look, and again at each change of its state. With <code>-v</code> the
+line of the first look is printed, and those of the later ones are
+not.</p>
 <h3 id="exit-status-2">EXIT STATUS</h3>
 <dl>
 <dt>0</dt>

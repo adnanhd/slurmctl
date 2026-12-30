@@ -9,8 +9,11 @@ of each job. It lists jobs, nodes, limits and logs, waits for jobs, and it cance
 It reads squeue, sacct, scontrol and sstat and keeps no record of its own, so it also finds jobs sent with plain sbatch.
 It writes the output of each job to a folder of the day.
 
-On a terminal the command line of each Slurm program that it runs stands on standard error before it, as a shell takes
-it.
+A command prints its records and its errors, and nothing else. With ``-v`` each step that makes a folder, or sends, changes
+or cancels a job stands on standard error before it runs, and so does each call of a list. The printed line is the one that
+runs, and pasted into a shell it does the same, see echo in **slurmctl**\ (5).
+
+``-n`` prints what would change, and with ``-v`` the lines that would run too.
 
 An id is a job, or ``JOB_TASK`` for one task of an array. The number that a task has in ``SLURM_JOB_ID`` and ``%j`` names
 that task too.
@@ -86,6 +89,8 @@ FILES
    Settings of this host
 ``logs/YYYY-MM-DD/``
    Output of the jobs sent on that day
+``~/.local/share/slurmctl/lib/``
+   Programs that make the records of the lists
 ``~/.cache/slurmctl/KIND.tsv``
    Last answer of one list
 ``~/.cache/slurmctl/options.tsv``

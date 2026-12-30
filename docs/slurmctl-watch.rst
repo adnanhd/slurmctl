@@ -14,7 +14,8 @@ An id that no job has is named, and the others are waited for.
 OUTPUT
 ======
 
-The record of ``list tasks`` for each task at the first look, and again at each change of its state.
+The record of ``list tasks`` for each task at the first look, and again at each change of its state. With ``-v`` the
+line of the first look is printed, and those of the later ones are not.
 
 EXIT STATUS
 ===========

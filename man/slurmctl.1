@@ -23,8 +23,15 @@ It reads squeue, sacct, scontrol and sstat and keeps no record of its
 own, so it also finds jobs sent with plain sbatch.
 It writes the output of each job to a folder of the day.
 .PP
-On a terminal the command line of each Slurm program that it runs stands
-on standard error before it, as a shell takes it.
+A command prints its records and its errors, and nothing else.
+With \f[CR]\-v\f[R] each step that makes a folder, or sends, changes or
+cancels a job stands on standard error before it runs, and so does each
+call of a list.
+The printed line is the one that runs, and pasted into a shell it does
+the same, see echo in \f[B]slurmctl\f[R](5).
+.PP
+\f[CR]\-n\f[R] prints what would change, and with \f[CR]\-v\f[R] the
+lines that would run too.
 .PP
 An id is a job, or \f[CR]JOB_TASK\f[R] for one task of an array.
 The number that a task has in \f[CR]SLURM_JOB_ID\f[R] and \f[CR]%j\f[R]
@@ -229,19 +236,22 @@ A relative one is ignored.
 \f[CR]NO_COLOR\f[R] turns colors off where \f[CR]color\f[R] is auto.
 .SH FILES
 .PD 0
-.TP 28n
+.TP 30n
 \f[B]\f[CB]\(ti/.config/slurmctl/config.toml\f[B]\f[R]
 Settings of every host
-.TP 28n
+.TP 30n
 \f[B]\f[CB]\(ti/.local/share/slurmctl/config.toml\f[B]\f[R]
 Settings of this host
-.TP 28n
+.TP 30n
 \f[B]\f[CB]logs/YYYY\-MM\-DD/\f[B]\f[R]
 Output of the jobs sent on that day
-.TP 28n
+.TP 30n
+\f[B]\f[CB]\(ti/.local/share/slurmctl/lib/\f[B]\f[R]
+Programs that make the records of the lists
+.TP 30n
 \f[B]\f[CB]\(ti/.cache/slurmctl/KIND.tsv\f[B]\f[R]
 Last answer of one list
-.TP 28n
+.TP 30n
 \f[B]\f[CB]\(ti/.cache/slurmctl/options.tsv\f[B]\f[R]
 Options of sbatch, for completion
 .PD

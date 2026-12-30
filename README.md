@@ -6,8 +6,11 @@ tab-separated records, the id first; the write commands take ids as arguments or
 
 slurmctl keeps no record of its own. `submit` writes the commit, branch, remote and project into the job's comment,
 and every command reads jobs, comments and logs from squeue, sacct, scontrol and sstat, so a job submitted with
-sbatch itself is listed, resubmitted and has its logs found like any other. On a terminal the command line of each
-Slurm program it runs stands on stderr before it, ready to paste; the settings `echo` and `echo_programs` choose.
+sbatch itself is listed, resubmitted and has its logs found like any other.
+
+A command prints its answer alone. With `-v` each step that sends, changes or cancels a job stands on stderr before it runs,
+and each list stands there as the whole pipeline that makes its table. The printed line is the one that runs: pasted into a
+shell it does the same. `-n` prints what would change.
 
 ## Usage
 
@@ -79,6 +82,7 @@ Options:
   --color[=WHEN]               Colour the output: always, auto or never
   -C DIR                       Run as if started in DIR
   -n, --dry-run                Print what would change, and change nothing
+  -v, --verbose                Print the lines that run, on standard error
   -h, --help                   Print this help, or that of the command before it
   -V, --version                Print the version and the git commit
 
